@@ -1205,6 +1205,13 @@ function loadFromLocalStorageOrDefault(){
     return defaultState();
   }
 }
+function addZnoMaterialOnce(){
+  if(state._addedZno30Nov) return false;
+  state._addedZno30Nov = true;
+  if(state.materials.some(x=>x.name.toLowerCase()==='zno')) return true;
+  state.materials.push({id: uid(), name:'ZnO', unit:'kg', fullName:'Zinc Oxide hoạt tính 99,7%', note:'Thêm 30/11/2026 để thử lô 339 (cao su TG-1/TG2, khoảng 5% = 3,5 kg/mẻ 500kg)', price:0, minStock:0});
+  return true;
+}
 function loadState(){
   let seed = null;
   try{
@@ -1254,6 +1261,7 @@ function loadState(){
   if(seedOpeningStockJan2026Once()) needsSave = true;
   if(seedNvlPurchasesH1_2026Once()) needsSave = true;
   if(fixMissingNhuaThongApr2026Once()) needsSave = true;
+  if(addZnoMaterialOnce()) needsSave = true;
   if(needsSave) saveState(true);
   if(usedUnsavedLocal) fileDirty = true;
   document.getElementById('yearInput').value = currentYear;
@@ -5421,7 +5429,7 @@ loadState();
 <script id="sx-sync">
 /* ===== Kho chung SX (noibobaocao4) — đồng bộ điện thoại ===== */
 (function(){
-  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-11-27-18';
+  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-11-30-1';
   var PHONE=!!window.__SX_LOADER_KEY, remoteAt=0, busy=false, pushT=null, st='';
   function badge(t,c){ try{ var el=document.getElementById('sxCloud'); if(!el){ var b=document.getElementById('fileDirtyBadge'); if(!b) return; el=document.createElement('span'); el.id='sxCloud'; el.style.cssText='margin-left:8px;font-weight:700;'; b.parentNode.insertBefore(el,b.nextSibling); if(PHONE) b.style.display='none'; } el.textContent=t; el.style.color=c||'#4B7A51'; }catch(e){} }
   function q(a){ return URL_+'?k='+encodeURIComponent(KEY_)+'&a='+a+'&_='+Date.now(); }
