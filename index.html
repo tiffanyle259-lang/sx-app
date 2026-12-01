@@ -2591,11 +2591,11 @@ function renderOrderDetailRow(order, colspan){
     return {lab, note, date:String(h.date||'').split('-').reverse().slice(0,2).join('/'), m, c:[XP.l2,XP.l3,XP.l4,XP.l5][i%4]}; });
   const xStd=pend?{}:lotStd(order), xHave=lotHave(order.id);
   const xOn=!pend && (xCols.length>0 || Object.keys(xStd).length>0);
-  const XN=xOn?xCols.length+3:0;
+  const xTot=xCols.length>0; const XN=xOn?xCols.length+2+(xTot?1:0):0;
   const big=xOn?15:19;
   const xCells=mid=>{ if(!xOn) return ''; const h=xHave[mid]||0, c=xStd[mid], df=c===undefined?null:Math.round((c-h)*100)/100;
     return xCols.map(cc=>`<td class="num" style="padding:7px 4px 11px">${cc.m[mid]?xChip(fmt(cc.m[mid]),cc.c):'–'}</td>`).join('')
-      +`<td class="num" style="padding:7px 4px 11px">${h?xChip(fmt(h),XP.tot):'–'}</td>`
+      +(xTot?`<td class="num" style="padding:7px 4px 11px">${h?xChip(fmt(h),XP.tot):'–'}</td>`:'')
       +`<td class="num" style="padding:7px 4px 11px">${c!==undefined?xChip(fmt(c),XP.std):'–'}</td>`
       +`<td class="num" style="padding:7px 4px 11px">${df===null||Math.abs(df)<0.005?'':(df>0?xChip('thiếu '+fmt(df),XP.lack,12):xChip('dư '+fmt(-df),XP.over,12))}</td>`; };
   const stdMap={}; ((order.bomSnapshot&&order.bomSnapshot.lines)||state.bom[order.productId]||[]).forEach(l=>{ stdMap[l.materialId]=l.qty*Number(order.qty||0); });
@@ -2685,7 +2685,7 @@ function renderOrderDetailRow(order, colspan){
     <td colspan="${colspan}" style="background:#FAF7EF;padding:12px 16px">
       <div style="font-weight:600;margin-bottom:6px">Chi tiết NVL/SP đã xuất cho lệnh này (SX ${fmt(order.qty)} ${esc(productUnit(order.productId))} ${esc(productName(order.productId))}):</div>
       <table class="tbl-bom" style="width:100%;max-width:${xOn?'1200px':'960px'};table-layout:fixed">
-        <thead><tr>${pend?'<th style="width:60px;text-align:center">Đã cân</th>':''}<th style="width:${xOn?84:150}px;text-align:left;${xOn?'padding:6px 4px;font-size:12px':''}">${xOn?'NVL':'Nguyên vật liệu / Sản phẩm'}</th><th style="text-align:right;width:${xOn?118:190}px">${pend?'CẦN CÂN (kg)':(xOn?'CÂN T'+Number(String(order.date||'').split('-')[1]||''):'Số lượng xuất')}</th>${xOn?xCols.map(cc=>`<th title="${esc(cc.note)}" style="width:86px;text-align:center;padding:5px 3px;font-size:11px;background:${cc.c[1]};color:#000">${esc(cc.lab)}<div style="font-weight:400;font-size:9px">${esc(cc.date)}</div></th>`).join('')+`<th style="width:86px;text-align:center;padding:5px 3px;font-size:11px;background:${XP.tot[1]};color:#000">TỔNG ĐÃ DÙNG</th><th style="width:86px;text-align:center;padding:5px 3px;font-size:11px;background:${XP.std[1]};color:#000">CHUẨN MỚI</th><th style="width:92px;text-align:center;padding:5px 3px;font-size:11px;background:${XP.lack[1]};color:#000">THIẾU / DƯ</th>`:''}<th style="text-align:right;width:${xOn?84:95}px">Đơn giá BQ</th><th style="text-align:right;width:${xOn?112:175}px">Thành tiền</th><th style="text-align:right;width:${xOn?80:100}px;background:#8a9a8f">Tồn (còn lại)</th><th style="text-align:center;width:${xOn?64:70}px;background:#8a9a8f">Trạng thái</th><th style="width:56px"></th></tr></thead>
+        <thead><tr>${pend?'<th style="width:60px;text-align:center">Đã cân</th>':''}<th style="width:${xOn?84:150}px;text-align:left;${xOn?'padding:6px 4px;font-size:12px':''}">${xOn?'NVL':'Nguyên vật liệu / Sản phẩm'}</th><th style="text-align:right;width:${xOn?118:190}px">${pend?'CẦN CÂN (kg)':(xOn?'CÂN T'+Number(String(order.date||'').split('-')[1]||''):'Số lượng xuất')}</th>${xOn?xCols.map(cc=>`<th title="${esc(cc.note)}" style="width:86px;text-align:center;padding:5px 3px;font-size:11px;background:${cc.c[1]};color:#000">${esc(cc.lab)}<div style="font-weight:400;font-size:9px">${esc(cc.date)}</div></th>`).join('')+(xTot?`<th style="width:86px;text-align:center;padding:5px 3px;font-size:11px;background:${XP.tot[1]};color:#000">TỔNG ĐÃ DÙNG</th>`:'')+`<th style="width:86px;text-align:center;padding:5px 3px;font-size:11px;background:${XP.std[1]};color:#000">CHUẨN MỚI</th><th style="width:92px;text-align:center;padding:5px 3px;font-size:11px;background:${XP.lack[1]};color:#000">THIẾU / DƯ</th>`:''}<th style="text-align:right;width:${xOn?84:95}px">Đơn giá BQ</th><th style="text-align:right;width:${xOn?112:175}px">Thành tiền</th><th style="text-align:right;width:${xOn?80:100}px;background:#8a9a8f">Tồn (còn lại)</th><th style="text-align:center;width:${xOn?64:70}px;background:#8a9a8f">Trạng thái</th><th style="width:56px"></th></tr></thead>
         <tbody>${bodyHtml}</tbody>
         ${(lines.length||ingredientLines.length)?`<tr><td colspan="${(pend?4:3)+XN}" style="text-align:right;font-weight:800;font-size:15px">Tổng giá trị NVL/SP:</td><td class="num" style="padding:8px 8px 12px;white-space:nowrap"><span style="display:block;padding:7px 10px;border-radius:12px;background:linear-gradient(180deg,#FFD9A0,#F2A24A);border:1px solid #D88A2E;box-shadow:0 4px 0 #B96F1A,0 7px 10px rgba(90,45,0,.22);font-size:18px;font-weight:900;color:#000;text-align:center">${fmt(totalCost)}</span></td><td></td><td></td><td></td></tr>`:''}
       </table>
@@ -5707,7 +5707,7 @@ loadState();
 <script id="sx-sync">
 /* ===== Kho chung SX (noibobaocao4) — đồng bộ điện thoại ===== */
 (function(){
-  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-18';
+  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-19';
   var PHONE=!!window.__SX_LOADER_KEY, remoteAt=0, busy=false, pushT=null, st='';
   function badge(t,c){ try{ var el=document.getElementById('sxCloud'); if(!el){ var b=document.getElementById('fileDirtyBadge'); if(!b) return; el=document.createElement('span'); el.id='sxCloud'; el.style.cssText='margin-left:8px;font-weight:700;'; b.parentNode.insertBefore(el,b.nextSibling); if(PHONE) b.style.display='none'; } el.textContent=t; el.style.color=c||'#4B7A51'; }catch(e){} }
   function q(a){ return URL_+'?k='+encodeURIComponent(KEY_)+'&a='+a+'&_='+Date.now(); }
