@@ -6,7 +6,11 @@ window.__sxToggleView=function(){try{localStorage.setItem('sx-view',v==='pc'?'ph
 </script><script>(function(){try{if(!window.__SX_LOADER_KEY){var k='';try{k=localStorage.getItem('sxk')||''}catch(e){}
 if(!k){k=prompt('Nhập MÃ CÔNG TY (nhập 1 lần, máy sẽ nhớ):')||'';if(k){try{localStorage.setItem('sxk',k)}catch(e){}}}
 window.__SX_LOADER_KEY=k;window.__SX_GH=1;}}catch(e){}})();</script>
-<style id="ghphone">#autoPanelWrap{display:none!important}@media(min-width:900px){.gh-viewbtn{display:none!important}}@media(max-width:700px){#hdrMonth{min-width:0}.hdr-gear{width:32px!important;height:32px!important;font-size:16px!important;margin-right:4px!important}}</style>
+<style id="ghphone">#autoPanelWrap{display:none!important}@media(min-width:900px){.gh-viewbtn{display:none!important}}@media(max-width:700px){#hdrMonth{min-width:0}.hdr-gear{width:32px!important;height:32px!important;font-size:16px!important;margin-right:4px!important}}
+/* v40: chữ tiêu đề bảng đậm, rõ hơn (không còn trắng mờ) */
+#main table.tbl-bom thead th{color:#fff!important;font-weight:900!important;text-shadow:0 1px 2px rgba(0,0,0,.65)!important}
+#main table.tbl-bom thead th div{color:#fff!important;font-size:11px!important;font-weight:800!important;opacity:1!important;text-shadow:0 1px 2px rgba(0,0,0,.65)}
+</style>
 <meta charset="UTF-8">
 <title>APP SẢN XUẤT</title>
 <style>
@@ -5750,7 +5754,7 @@ loadState();
 <script id="sx-sync">
 /* ===== Kho chung SX (noibobaocao4) — đồng bộ điện thoại ===== */
 (function(){
-  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-39';
+  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-40';
   var PHONE=!!window.__SX_LOADER_KEY, remoteAt=0, busy=false, pushT=null, st='';
   function badge(t,c){ try{ var el=document.getElementById('sxCloud'); if(!el){ var b=document.getElementById('fileDirtyBadge'); if(!b) return; el=document.createElement('span'); el.id='sxCloud'; el.style.cssText='margin-left:8px;font-weight:700;'; b.parentNode.insertBefore(el,b.nextSibling); if(PHONE) b.style.display='none'; } el.textContent=t; el.style.color=c||'#4B7A51'; }catch(e){} }
   function q(a){ return URL_+'?k='+encodeURIComponent(KEY_)+'&a='+a+'&_='+Date.now(); }
