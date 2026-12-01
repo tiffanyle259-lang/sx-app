@@ -1249,9 +1249,9 @@ function updateBom339PhanB1DecOnce(){
   const newLines = []; /* {materialId, kg} */
   lines.forEach(l=>{
     const mname = norm(materialName(l.materialId));
-    const isA = A_NAMES.indexOf(mname)>=0;
-    if(isA){ newLines.push({materialId:l.materialId, kg:l.qty*batch, oldQty:l.qty, isA:true}); }
-    else if(keepIds.has(l.materialId)){ /* sẽ đặt theo bảng */ }
+    const isDropB = ['DF','E1010','PR9'].indexOf(mname)>=0; /* chỉ gỡ đúng các dòng B phiếu không còn; mọi dòng khác không có trong bảng (kể cả dung môi M2...) GIỮ NGUYÊN */
+    if(keepIds.has(l.materialId)){ /* sẽ đặt theo bảng */ }
+    else if(!isDropB){ newLines.push({materialId:l.materialId, kg:l.qty*batch, oldQty:l.qty, isA:true}); }
     else { logBomChange(prod.id, l.materialId, l.qty, null, null, date); } /* NVL phần B không còn trong công thức: gỡ khỏi định mức, NVL vẫn giữ trong danh mục, lịch sử giữ */
   });
   resolved.forEach(([m,kg])=>{
@@ -1271,33 +1271,38 @@ function updateBom339PhanB1DecOnce(){
   state._bom339B_1Dec = true;
   return true;
 }
-function updateBom339M5Once(){
-  /* Sếp chốt 01/12/2026: phần A của 339 dùng M5 (MCH) 110kg thay D3 110kg. Không xoá NVL; gỡ dòng D3 khỏi định mức (ghi lịch sử), lưu nguyên bản trước khi đổi vào bomVersions. */
-  if(state._bom339M5_1Dec) return false;
+function updateBom339PhanA1DecOnce(){
+  /* Sếp chốt 01/12/2026 (phiếu 28/11): phần A (dung môi) 339 = M5 110 | M4 50 | M3 60 | M2 40 | TO 50 | D2 50 = 360kg (M5/MCH thay D3). Đặt đúng kg các dòng này, gỡ D3 nếu còn; dòng khác (phần B) giữ nguyên. Lưu bản cũ vào bomVersions, ghi lịch sử. */
+  if(state._bom339A_1Dec) return false;
   const prod = (state.products||[]).find(p=>String(p.name).trim()==='339');
   if(!prod || !state.bom || !state.bom[prod.id] || !state.bom[prod.id].length) return false;
-  if(!state._bom339B_1Dec) return false; /* chờ bản sửa phần B chạy trước */
+  if(!state._bom339B_1Dec) return false; /* chờ phần B chạy trước */
   const norm = n=>String(n||'').trim().toUpperCase();
-  const m5 = state.materials.find(m=>norm(m.name)==='M5');
-  const d3 = state.materials.find(m=>norm(m.name)==='D3');
-  if(!m5 || !d3) return false;
+  const find = nm=>state.materials.find(m=>norm(m.name)===nm);
+  const target = [['M5',110],['M4',50],['M3',60],['M2',40],['TO',50],['D2',50]];
+  const res = [];
+  for(const [nm,kg] of target){ const m=find(nm); if(!m){ console.warn('339 phần A: không thấy NVL', nm); return false; } res.push([m,kg]); }
+  const d3 = find('D3');
   const lines = state.bom[prod.id];
   const batch = Number(state.bomBatchSize && state.bomBatchSize[prod.id]) || 1;
   const date = todayStr();
   if(!state.bomVersions) state.bomVersions = [];
-  state.bomVersions.push({id: uid(), productId: prod.id, label:'Định mức CŨ (trước khi đổi D3 → M5 ngày 01/12/2026) — giữ nguyên để tham chiếu', date: date, batch: batch, lines: lines.map(l=>({materialId:l.materialId, qty:l.qty}))});
-  const kg = lines.map(l=>({materialId:l.materialId, kg:l.qty*batch, oldQty:l.qty}));
-  const oldD3 = kg.find(x=>x.materialId===d3.id);
-  const oldM5 = kg.find(x=>x.materialId===m5.id);
-  let out = kg.filter(x=>x.materialId!==d3.id && x.materialId!==m5.id);
-  out.push({materialId:m5.id, kg:110, oldQty: oldM5? oldM5.oldQty : null, touched:true});
+  state.bomVersions.push({id: uid(), productId: prod.id, label:'Định mức CŨ (trước khi sửa phần A ngày 01/12/2026) — giữ nguyên để tham chiếu', date: date, batch: batch, lines: lines.map(l=>({materialId:l.materialId, qty:l.qty}))});
+  const ids = new Set(res.map(([m])=>m.id));
+  const out = [];
+  lines.forEach(l=>{
+    if(ids.has(l.materialId)) return;
+    if(d3 && l.materialId===d3.id){ logBomChange(prod.id, l.materialId, l.qty, null, null, date); return; }
+    out.push({materialId:l.materialId, kg:l.qty*batch, oldQty:l.qty, touched:false});
+  });
+  res.forEach(([m,kg])=>{ const o=lines.find(l=>l.materialId===m.id); out.push({materialId:m.id, kg, oldQty:o?o.qty:null, touched:true}); });
   const total = out.reduce((a,x)=>a+x.kg,0);
   if(!(total>0)) return false;
-  if(oldD3) logBomChange(prod.id, d3.id, oldD3.oldQty, null, null, date);
   state.bom[prod.id] = out.map(x=>({materialId:x.materialId, qty:x.kg/total}));
-  out.forEach(x=>{ if(x.touched) logBomChange(prod.id, x.materialId, x.oldQty, x.kg/total, null, date); });
+  out.forEach(x=>{ if(!x.touched) return; const nq=x.kg/total; if(x.oldQty===null || Math.abs(x.oldQty-nq)>1e-12) logBomChange(prod.id, x.materialId, x.oldQty, nq, null, date); });
+  if(!state.bomBatchSize) state.bomBatchSize = {};
   state.bomBatchSize[prod.id] = total;
-  state._bom339M5_1Dec = true;
+  state._bom339A_1Dec = true;
   return true;
 }
 function loadState(){
@@ -1351,7 +1356,7 @@ function loadState(){
   if(fixMissingNhuaThongApr2026Once()) needsSave = true;
   if(addZnoMaterialOnce()) needsSave = true;
   if(updateBom339PhanB1DecOnce()) needsSave = true;
-  if(updateBom339M5Once()) needsSave = true;
+  if(updateBom339PhanA1DecOnce()) needsSave = true;
   if(needsSave) saveState(true);
   if(usedUnsavedLocal) fileDirty = true;
   document.getElementById('yearInput').value = currentYear;
@@ -5526,7 +5531,7 @@ loadState();
 <script id="sx-sync">
 /* ===== Kho chung SX (noibobaocao4) — đồng bộ điện thoại ===== */
 (function(){
-  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-4';
+  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-6';
   var PHONE=!!window.__SX_LOADER_KEY, remoteAt=0, busy=false, pushT=null, st='';
   function badge(t,c){ try{ var el=document.getElementById('sxCloud'); if(!el){ var b=document.getElementById('fileDirtyBadge'); if(!b) return; el=document.createElement('span'); el.id='sxCloud'; el.style.cssText='margin-left:8px;font-weight:700;'; b.parentNode.insertBefore(el,b.nextSibling); if(PHONE) b.style.display='none'; } el.textContent=t; el.style.color=c||'#4B7A51'; }catch(e){} }
   function q(a){ return URL_+'?k='+encodeURIComponent(KEY_)+'&a='+a+'&_='+Date.now(); }
