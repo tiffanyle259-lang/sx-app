@@ -1272,17 +1272,17 @@ function updateBom339PhanB1DecOnce(){
   return true;
 }
 function updateBom339PhanA1DecOnce(){
-  /* Sếp chốt 01/12/2026 (phiếu 28/11): phần A (dung môi) 339 = M5 110 | M4 50 | M3 60 | M2 40 | TO 50 | D2 50 = 360kg (M5/MCH thay D3). Đặt đúng kg các dòng này, gỡ D3 nếu còn; dòng khác (phần B) giữ nguyên. Lưu bản cũ vào bomVersions, ghi lịch sử. */
-  if(state._bom339A_1Dec) return false;
+  /* Sếp chốt 01/12/2026 (phiếu 28/11): phần A (dung môi) 339 = M5 110 | M4 50 | M3 60 | A 40 (Acetone, theo chuẩn) | TO 50 | D2 50 = 360kg (M5/MCH thay D3; M2 gỡ). Đặt đúng kg các dòng này, gỡ D3 nếu còn; dòng khác (phần B) giữ nguyên. Lưu bản cũ vào bomVersions, ghi lịch sử. */
+  if(state._bom339A2_1Dec) return false;
   const prod = (state.products||[]).find(p=>String(p.name).trim()==='339');
   if(!prod || !state.bom || !state.bom[prod.id] || !state.bom[prod.id].length) return false;
   if(!state._bom339B_1Dec) return false; /* chờ phần B chạy trước */
   const norm = n=>String(n||'').trim().toUpperCase();
   const find = nm=>state.materials.find(m=>norm(m.name)===nm);
-  const target = [['M5',110],['M4',50],['M3',60],['M2',40],['TO',50],['D2',50]];
+  const target = [['M5',110],['M4',50],['M3',60],['A',40],['TO',50],['D2',50]];
   const res = [];
   for(const [nm,kg] of target){ const m=find(nm); if(!m){ console.warn('339 phần A: không thấy NVL', nm); return false; } res.push([m,kg]); }
-  const d3 = find('D3');
+  const d3 = find('D3'); const m2 = find('M2');
   const lines = state.bom[prod.id];
   const batch = Number(state.bomBatchSize && state.bomBatchSize[prod.id]) || 1;
   const date = todayStr();
@@ -1292,7 +1292,7 @@ function updateBom339PhanA1DecOnce(){
   const out = [];
   lines.forEach(l=>{
     if(ids.has(l.materialId)) return;
-    if(d3 && l.materialId===d3.id){ logBomChange(prod.id, l.materialId, l.qty, null, null, date); return; }
+    if((d3 && l.materialId===d3.id) || (m2 && l.materialId===m2.id)){ logBomChange(prod.id, l.materialId, l.qty, null, null, date); return; }
     out.push({materialId:l.materialId, kg:l.qty*batch, oldQty:l.qty, touched:false});
   });
   res.forEach(([m,kg])=>{ const o=lines.find(l=>l.materialId===m.id); out.push({materialId:m.id, kg, oldQty:o?o.qty:null, touched:true}); });
@@ -1302,7 +1302,7 @@ function updateBom339PhanA1DecOnce(){
   out.forEach(x=>{ if(!x.touched) return; const nq=x.kg/total; if(x.oldQty===null || Math.abs(x.oldQty-nq)>1e-12) logBomChange(prod.id, x.materialId, x.oldQty, nq, null, date); });
   if(!state.bomBatchSize) state.bomBatchSize = {};
   state.bomBatchSize[prod.id] = total;
-  state._bom339A_1Dec = true;
+  state._bom339A2_1Dec = true;
   return true;
 }
 function loadState(){
@@ -5531,7 +5531,7 @@ loadState();
 <script id="sx-sync">
 /* ===== Kho chung SX (noibobaocao4) — đồng bộ điện thoại ===== */
 (function(){
-  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-6';
+  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-7';
   var PHONE=!!window.__SX_LOADER_KEY, remoteAt=0, busy=false, pushT=null, st='';
   function badge(t,c){ try{ var el=document.getElementById('sxCloud'); if(!el){ var b=document.getElementById('fileDirtyBadge'); if(!b) return; el=document.createElement('span'); el.id='sxCloud'; el.style.cssText='margin-left:8px;font-weight:700;'; b.parentNode.insertBefore(el,b.nextSibling); if(PHONE) b.style.display='none'; } el.textContent=t; el.style.color=c||'#4B7A51'; }catch(e){} }
   function q(a){ return URL_+'?k='+encodeURIComponent(KEY_)+'&a='+a+'&_='+Date.now(); }
