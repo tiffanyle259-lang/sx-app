@@ -2505,12 +2505,26 @@ let lotDraft = {};
 const LOT_SOLVENTS = ['D3','M5','M4','M3','M2','A','TO','D2','T','DMF','THF','CYC','BAC','MEK','PMA'];
 function lotBaseLines(oid){ return state.nvlTx.filter(t=>t.orderId===oid && t.type==='out' && t.source!=='lot_add'); }
 function lotDr(oid){ if(!lotDraft[oid]) lotDraft[oid]={pct:50, group:'B', lines:[], why:''}; return lotDraft[oid]; }
+function lotStd(order){ /* công thức chuẩn hiện hành × số kg của lô */
+  const m={}; (state.bom[order.productId]||[]).forEach(l=>{ m[l.materialId]=Math.round(l.qty*Number(order.qty||0)*100)/100; }); return m;
+}
+function lotHave(oid){ const m={}; state.nvlTx.filter(t=>t.orderId===oid&&t.type==='out').forEach(t=>{ m[t.materialId]=(m[t.materialId]||0)+Number(t.qty||0); }); return m; }
+function lotIsSolvent(mid){ return LOT_SOLVENTS.indexOf(String(materialName(mid)).trim().toUpperCase())>=0; }
+function lotToStd(oid){
+  const o=state.orders.find(x=>x.id===oid); if(!o) return; const std=lotStd(o), have=lotHave(oid); const d=lotDr(oid);
+  d.lines=Object.keys(std).map(mid=>({materialId:mid, qty:Math.round((std[mid]-(have[mid]||0))*100)/100})).filter(l=>l.qty>0.005);
+  d.why='Đưa về công thức chuẩn mới ('+todayStr().split('-').reverse().join('/')+')';
+  render();
+}
 function lotFill(oid){
   const d=lotDr(oid); const pct=parseVNNumber(document.getElementById('lotPct_'+oid).value); const grp=document.getElementById('lotGrp_'+oid).value;
   if(!(pct>0)){ alert('Nhập % hợp lệ.'); return; }
   d.pct=pct; d.group=grp;
-  d.lines = lotBaseLines(oid).filter(t=>{ const sol=LOT_SOLVENTS.indexOf(String(materialName(t.materialId)).trim().toUpperCase())>=0; return grp==='ALL' || (grp==='A'&&sol) || (grp==='B'&&!sol); })
-    .map(t=>({materialId:t.materialId, qty: Math.round(Number(t.qty||0)*pct/100*100)/100}));
+  const o=state.orders.find(x=>x.id===oid); const std=o?lotStd(o):{}; const useStd=Object.keys(std).length>0;
+  const src = useStd ? Object.keys(std).map(mid=>({materialId:mid, qty:std[mid]})) : lotBaseLines(oid).map(t=>({materialId:t.materialId, qty:Number(t.qty||0)}));
+  d.lines = src.filter(t=>{ const sol=lotIsSolvent(t.materialId); return grp==='ALL' || (grp==='A'&&sol) || (grp==='B'&&!sol); })
+    .map(t=>({materialId:t.materialId, qty: Math.round(t.qty*pct/100*100)/100}));
+  d.why='Thêm '+fmt(pct)+'% '+(grp==='B'?'phần B':grp==='A'?'phần A':'cả lô')+(useStd?' (tính trên công thức chuẩn mới)':'');
   render();
 }
 function lotSetQty(oid,i,v){ const d=lotDr(oid); const q=parseVNNumber(v); if(d.lines[i] && q>=0) d.lines[i].qty=q; }
@@ -2546,14 +2560,14 @@ function renderLotAdditions(order){
   const hist=gl.map(g=>{ const h=g[0]; g.forEach(x=>{ const m=state.materials.find(mm=>mm.id===x.materialId); addCost+=Number(x.qty||0)*(m?(computeAvgPrice(m,x.date).value||0):0); });
     return `<div style="padding:4px 0;border-bottom:1px dashed #d8ccb0"><b>Lần ${h.addNo}</b> · ${esc(String(h.date||'').split('-').reverse().slice(0,2).join('/'))}${hhmm(h.at)} · ${esc(h.note||'')}: ${g.map(x=>esc(materialName(x.materialId))+' '+fmt(x.qty)).join(', ')} ${locked?'':`<button class="btn-del" title="Xoá lần này" onclick="lotDeleteAdd('${oid}','${h.addId}')">✕</button>`}</div>`; }).join('');
   let totalTbl='';
-  if(gl.length){
-    const ids=[]; base.forEach(t=>{ if(ids.indexOf(t.materialId)<0) ids.push(t.materialId); }); adds.forEach(t=>{ if(ids.indexOf(t.materialId)<0) ids.push(t.materialId); });
-    const sum=(arr,mid)=>arr.filter(t=>t.materialId===mid).reduce((a,t)=>a+Number(t.qty||0),0);
-    totalTbl=`<table class="tbl-bom" style="width:auto;font-size:12px;margin-top:8px"><thead><tr><th style="padding:4px 8px">NVL</th><th style="padding:4px 8px">Lần 1 (cân)</th><th style="padding:4px 8px">Thêm</th><th style="padding:4px 8px">TỔNG thực tế</th></tr></thead><tbody>${ids.map(mid=>{ const b=sum(base,mid), a=sum(adds,mid); return `<tr><td style="padding:3px 8px">${esc(materialName(mid))}</td><td class="num" style="padding:3px 8px">${b?fmt(b):'–'}</td><td class="num" style="padding:3px 8px;${a?'color:#B9601E;font-weight:700':''}">${a?'+'+fmt(a):''}</td><td class="num" style="padding:3px 8px;font-weight:700">${fmt(b+a)}</td></tr>`; }).join('')}</tbody></table><div class="section-note" style="margin:4px 0 0">Tiền NVL các lần thêm: ${fmt(Math.round(addCost))} đ (đã tính vào giá vốn lô).</div>`;
-  }
+  { const std=lotStd(order), have=lotHave(oid); const ids=Object.keys(std); Object.keys(have).forEach(m=>{ if(ids.indexOf(m)<0) ids.push(m); });
+    if(ids.length){
+      totalTbl=`<table class="tbl-bom" style="width:auto;font-size:12px;margin-top:8px"><thead><tr><th style="padding:4px 8px">NVL</th><th style="padding:4px 8px">Đã có trong lô (cân + thêm)</th><th style="padding:4px 8px">Chuẩn mới</th><th style="padding:4px 8px">Chênh</th></tr></thead><tbody>${ids.map(mid=>{ const h=have[mid]||0, c=std[mid]||0, df=Math.round((c-h)*100)/100; const txt=Math.abs(df)<0.005?'':(df>0?'thiếu '+fmt(df):'dư '+fmt(-df)); return `<tr><td style="padding:3px 8px">${esc(materialName(mid))}</td><td class="num" style="padding:3px 8px">${h?fmt(h):'–'}</td><td class="num" style="padding:3px 8px">${std[mid]!==undefined?fmt(c):'–'}</td><td class="num" style="padding:3px 8px;${df>0.005?'color:#B9601E;font-weight:700':'color:var(--muted)'}">${txt}</td></tr>`; }).join('')}</tbody></table><div class="section-note" style="margin:4px 0 0">Chuẩn mới = công thức hiện hành × ${fmt(order.qty)} kg. Dư = đã cho vào mẻ, không trừ lại. Tiền NVL các lần thêm: ${fmt(Math.round(addCost))} đ (đã tính vào giá vốn).</div>`;
+    } }
   const draftHtml = locked?'':`<div style="margin-top:10px;padding:8px 10px;background:#EEF6EA;border-radius:10px">
       <b style="font-size:13px">＋ Cho thêm trong đợt:</b>
-      <span style="margin-left:8px">thêm</span> <input id="lotPct_${oid}" type="text" value="${d.pct}" style="width:46px;text-align:right">% của
+      <button type="button" class="btn" style="padding:3px 9px;font-size:12px;margin-left:8px" onclick="lotToStd('${oid}')" title="Tính phần còn thiếu so với công thức chuẩn mới">Đưa về công thức mới</button>
+      <span style="margin-left:8px">hoặc thêm</span> <input id="lotPct_${oid}" type="text" value="${d.pct}" style="width:46px;text-align:right">% của
       <select id="lotGrp_${oid}"><option value="B" ${d.group==='B'?'selected':''}>Phần B (chất rắn)</option><option value="A" ${d.group==='A'?'selected':''}>Phần A (dung môi)</option><option value="ALL" ${d.group==='ALL'?'selected':''}>Cả lô</option></select>
       <button type="button" class="btn" style="padding:3px 9px;font-size:12px" onclick="lotFill('${oid}')">Lấy số</button>
       <span style="margin:0 6px;color:var(--muted)">hoặc thêm 1 NVL:</span>
@@ -5672,7 +5686,7 @@ loadState();
 <script id="sx-sync">
 /* ===== Kho chung SX (noibobaocao4) — đồng bộ điện thoại ===== */
 (function(){
-  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-13';
+  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-14';
   var PHONE=!!window.__SX_LOADER_KEY, remoteAt=0, busy=false, pushT=null, st='';
   function badge(t,c){ try{ var el=document.getElementById('sxCloud'); if(!el){ var b=document.getElementById('fileDirtyBadge'); if(!b) return; el=document.createElement('span'); el.id='sxCloud'; el.style.cssText='margin-left:8px;font-weight:700;'; b.parentNode.insertBefore(el,b.nextSibling); if(PHONE) b.style.display='none'; } el.textContent=t; el.style.color=c||'#4B7A51'; }catch(e){} }
   function q(a){ return URL_+'?k='+encodeURIComponent(KEY_)+'&a='+a+'&_='+Date.now(); }
