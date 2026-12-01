@@ -2640,6 +2640,7 @@ function renderOrderDetailRow(order, colspan){
     const short = stock - need < 0;
     return `<td class="num">${fmt(stock)} ${esc(unit)}</td><td class="num" style="color:${short?'#c0392b':'#2e7d32'};font-weight:600">${short?'Thiếu '+fmt(need-stock):'Đủ'}</td>`;
   };
+  const curStockCell = mid=>{ const cur=Math.round(openingStock(state.nvlTx,'materialId',mid,'9999-12-31')*1000)/1000; const short=cur<0; return `<td class="num">${fmt(cur)} ${esc(materialUnit(mid))}</td><td class="num" style="color:${short?'#c0392b':'#2e7d32'};font-weight:600">${short?'Thiếu '+fmt(-cur):'Đủ'}</td>`; };
   const rowsHtml = lines.map(t=>{
     const mat = state.materials.find(m=>m.id===t.materialId);
     const price = mat ? computeAvgPrice(mat, t.date).value : 0;
@@ -2652,7 +2653,7 @@ function renderOrderDetailRow(order, colspan){
         ${xCells(t.materialId)}
         <td class="num">${fmt(price)}</td>
         <td class="num">${fmt(t.qty*price)}</td>
-        ${stockCellHtml(stock, t.qty, materialUnit(t.materialId))}
+        ${xOn?curStockCell(t.materialId):stockCellHtml(stock, t.qty, materialUnit(t.materialId))}
         <td class="num row-actions"><button class="btn-edit" onclick="saveOrderDetailTxQty('nvl','${t.id}')" title="Lưu">✔</button><button class="btn-del" onclick="editing.orderDetailTx=null; render();" title="Huỷ">✕</button></td>
       </tr>`;
     }
@@ -2664,12 +2665,12 @@ function renderOrderDetailRow(order, colspan){
       ${xCells(t.materialId)}
       <td class="num">${fmt(price)}</td>
       <td class="num">${fmt(cost)}</td>
-      ${stockCellHtml(stock, t.qty, materialUnit(t.materialId))}
+      ${xOn?curStockCell(t.materialId):stockCellHtml(stock, t.qty, materialUnit(t.materialId))}
       <td class="num row-actions">${isOrderLocked(order.id)?'':`<button class="btn-edit" onclick="editing.orderDetailTx={kind:'nvl',id:'${t.id}'}; render();" title="Sửa NVL / số lượng / lý do cho lô này">✎</button><button class="btn-del" onclick="deleteOrderDetailTx('nvl','${t.id}')" title="Bỏ NVL này khỏi lô">✕</button>`}</td>
     </tr>`;
   }).join('');
   const xMids=[]; if(xOn){ Object.keys(xStd).concat(...xCols.map(c=>Object.keys(c.m))).forEach(m=>{ if(xMids.indexOf(m)<0 && !lines.some(x=>x.materialId===m)) xMids.push(m); }); }
-  const xRowsHtml=xMids.map(mid=>`<tr><td style="padding:7px 8px 11px"><span style="display:block;padding:7px 8px;border-radius:12px;background:linear-gradient(180deg,#DDF7F0,#92DCCB);border:1px solid #6FC7B4;box-shadow:0 4px 0 #4FA896,0 7px 10px rgba(20,90,80,.22);font-size:${big}px;font-weight:900;color:#000;text-align:center">${esc(materialName(mid))}</span></td><td class="num" style="color:var(--muted)">–</td>${xCells(mid)}<td colspan="5" style="font-size:11px;color:var(--muted)">${xCols.some(c=>c.m[mid])?'thêm ngoài lần cân':'chuẩn mới có, chưa cân'}</td></tr>`).join('');
+  const xRowsHtml=xMids.map(mid=>`<tr><td style="padding:7px 8px 11px"><span style="display:block;padding:7px 8px;border-radius:12px;background:linear-gradient(180deg,#DDF7F0,#92DCCB);border:1px solid #6FC7B4;box-shadow:0 4px 0 #4FA896,0 7px 10px rgba(20,90,80,.22);font-size:${big}px;font-weight:900;color:#000;text-align:center">${esc(materialName(mid))}</span></td><td class="num" style="color:var(--muted)">–</td>${xCells(mid)}<td colspan="2" style="font-size:11px;color:var(--muted)">${xCols.some(c=>c.m[mid])?'thêm ngoài lần cân':'chuẩn mới có, chưa cân'}</td>${curStockCell(mid)}<td></td></tr>`).join('');
   const ingredientRowsHtml = ingredientLines.map(t=>{
     const price = currentPrice(t.productId, t.date);
     const stock = openingStock(productTxForCheck, 'productId', t.productId, asOfExclusive);
@@ -2717,7 +2718,7 @@ function renderOrderDetailRow(order, colspan){
       </table>
       ${renderLotAdditions(order)}
       ${pend?(function(){ const n=lines.length, d=lines.filter(t=>wmap[t.id]).length, ok=d===n; return `<div style="display:flex;gap:12px;align-items:center;margin-top:10px;flex-wrap:wrap"><b style="color:${ok?'#2e7d32':'#B9601E'}">⚖ Đã cân ${d}/${n} NVL</b><button type="button" class="btn go" ${ok?'':'disabled style="opacity:.45;cursor:not-allowed"'} onclick="markOrderDone('${order.id}')">✅ Xác nhận đã cân xong</button>${ok?'':'<span style="font-size:12px;color:var(--muted)">Tick hết các NVL đã cân mới bấm xác nhận được</span>'}</div>`; })():''}
-      <p class="section-note" style="margin-top:6px">Cột "Tồn (còn lại)"/"Trạng thái" tính trên tồn kho hiện tại KHÔNG gồm phần lệnh này đã xuất — cho biết nếu bỏ lệnh này ra thì có đủ NVL không. Bấm ✎ để sửa lại số lượng thực tế đã xuất của bất kỳ dòng nào (kể cả dòng theo định mức gốc, VD khi cân dung môi thực tế lệch so với định mức tính toán) — sửa ở đây chỉ đổi số của riêng lệnh này, không đụng đến định mức chung. Chỉ dòng "phát sinh thêm"/"SP tái chế" (nhập tay) mới xoá được hẳn dòng.</p>
+      <p class="section-note" style="margin-top:6px">${xOn?'Cột "Tồn (còn lại)" = tồn kho thật hiện tại, đã trừ số cân và các lần thêm của lô này. Âm = kho đang thiếu.':'Cột "Tồn (còn lại)"/"Trạng thái" tính trên tồn kho hiện tại KHÔNG gồm phần lệnh này đã xuất — cho biết nếu bỏ lệnh này ra thì có đủ NVL không.'} Bấm ✎ để sửa lại số lượng thực tế đã xuất của bất kỳ dòng nào (kể cả dòng theo định mức gốc, VD khi cân dung môi thực tế lệch so với định mức tính toán) — sửa ở đây chỉ đổi số của riêng lệnh này, không đụng đến định mức chung. Chỉ dòng "phát sinh thêm"/"SP tái chế" (nhập tay) mới xoá được hẳn dòng.</p>
     </td>
   </tr>`;
 }
@@ -5754,7 +5755,7 @@ loadState();
 <script id="sx-sync">
 /* ===== Kho chung SX (noibobaocao4) — đồng bộ điện thoại ===== */
 (function(){
-  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-41';
+  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-42';
   var PHONE=!!window.__SX_LOADER_KEY, remoteAt=0, busy=false, pushT=null, st='';
   function badge(t,c){ try{ var el=document.getElementById('sxCloud'); if(!el){ var b=document.getElementById('fileDirtyBadge'); if(!b) return; el=document.createElement('span'); el.id='sxCloud'; el.style.cssText='margin-left:8px;font-weight:700;'; b.parentNode.insertBefore(el,b.nextSibling); if(PHONE) b.style.display='none'; } el.textContent=t; el.style.color=c||'#4B7A51'; }catch(e){} }
   function q(a){ return URL_+'?k='+encodeURIComponent(KEY_)+'&a='+a+'&_='+Date.now(); }
