@@ -4003,7 +4003,8 @@ function renderOrdersPanel(month, monthStart, monthEndExclusive){
     </tr>${(viewingOrderDetail===o.id||orderPending(o)) ? renderOrderDetailRow(o,totalCols) : ''}`).join('') : `<tr class="empty-row"><td colspan="${totalCols}">Chưa có lệnh sản xuất trong ${monthLabel(month).toLowerCase()}.</td></tr>`;
 
   const editingOrder = editing.order ? state.orders.find(o=>o.id===editing.order) : null;
-  orderFormBaseTotal = editingOrder ? editingOrder.qty : 0;
+  const defOrderKg = (!editingOrder && state.products.length) ? fmt(getBomBatchSize(state.products[0].id)>1 ? getBomBatchSize(state.products[0].id) : 0) : '';
+  orderFormBaseTotal = editingOrder ? editingOrder.qty : (parseVNNumber(defOrderKg)||0);
   const prodOptions = state.products.map(p=>`<option value="${p.id}" ${editingOrder && editingOrder.productId===p.id?'selected':''}>${esc(p.name)}</option>`).join('');
 
   return `
@@ -4016,31 +4017,26 @@ function renderOrdersPanel(month, monthStart, monthEndExclusive){
       ${(panelToggles.addOrder || editingOrder) ? `
       <form class="inline-form" style="margin-bottom:16px" onsubmit="event.preventDefault(); addOrder(${month});">
         <div class="form-title">${editingOrder?'✎ Sửa lệnh sản xuất<span class="editing-badge">Đang sửa</span>':'+ Tạo lệnh sản xuất mới'}</div>
-        <div class="field grow"><label>Sản phẩm</label><select id="ordProduct" onchange="updateOrderPreview()">${prodOptions}</select></div>
+        <div class="field grow"><label>Sản phẩm</label><select id="ordProduct" onchange="ordProductChanged()">${prodOptions}</select></div>
         <div class="field"><label>Ngày</label><input id="ordDate" type="text" inputmode="numeric" placeholder="dd/mm/yyyy" maxlength="10" style="width:110px" oninput="formatDateInput(this)" value="${isoToVN(editingOrder?editingOrder.date:clampToday(monthStart, monthEndExclusive))}"></div>
         <div class="field grow"><label>Ghi chú</label><input id="ordNote" type="text" placeholder="Tuỳ chọn" value="${editingOrder?esc(editingOrder.note||''):''}"></div>
+        <div class="field"><label>Số kg làm</label><input id="ordRawKg" type="text" inputmode="decimal" style="width:100px" placeholder="0" value="${editingOrder?orderRawKgFor(editingOrder):defOrderKg}" oninput="onRawKgFieldChange()"></div>
+        <div class="field"><label>Tổng <span style="color:#B9601E;font-weight:400">(bấm kiểm tra NVL)</span></label><div id="ordQtyTotal" onclick="checkNvlAvailability()" title="Bấm để kiểm tra tồn NVL có đủ không" style="font-weight:700;padding:6px 10px;cursor:pointer;background:#FFF3D9;border:1px solid #E8C878;border-radius:6px;display:inline-block">🔍 ${editingOrder?fmt(editingOrder.qty):defOrderKg} kg</div></div>
         <div class="field grow" style="flex-basis:100%">
-          <label>Số lượng sản xuất — nhập theo quy cách, hệ thống tự cộng ra kg</label>
-          <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-top:4px">
-            ${state.packingTypes.map(pk=>`
-            <div style="display:flex;flex-direction:column;gap:3px">
-              <span style="font-size:11px;color:var(--muted)">${esc(pk.name)}</span>
-              <input id="ordPack_${pk.id}" type="text" inputmode="decimal" style="width:80px" placeholder="0" value="${orderPackQtyFor(editingOrder,pk.id)}" oninput="onPackFieldChange()">
-            </div>`).join('')}
-            <div style="display:flex;flex-direction:column;gap:3px">
-              <span style="font-size:11px;color:var(--muted)">Kg lẻ (không đóng gói)</span>
-              <input id="ordRawKg" type="text" inputmode="decimal" style="width:90px" placeholder="0" value="${orderRawKgFor(editingOrder)}" oninput="onRawKgFieldChange()">
+          <details ${(editingOrder && state.packingTypes.some(pk=>parseVNNumber(orderPackQtyFor(editingOrder,pk.id))>0))?'open':''}><summary style="cursor:pointer;font-size:12px;color:var(--muted)">Đóng gói thành phẩm (làm sau khi mẻ xong cũng được) — bấm để mở</summary>
+            <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-top:6px">
+              ${state.packingTypes.map(pk=>`
+              <div style="display:flex;flex-direction:column;gap:3px">
+                <span style="font-size:11px;color:var(--muted)">${esc(pk.name)}</span>
+                <input id="ordPack_${pk.id}" type="text" inputmode="decimal" style="width:80px" placeholder="0" value="${orderPackQtyFor(editingOrder,pk.id)}" oninput="onPackFieldChange()">
+              </div>`).join('')}
             </div>
-            <div style="display:flex;flex-direction:column;gap:3px">
-              <span style="font-size:11px;color:var(--muted)">Tổng cộng <span style="color:#B9601E">(bấm để kiểm tra NVL)</span></span>
-              <div id="ordQtyTotal" onclick="checkNvlAvailability()" title="Bấm để kiểm tra tồn NVL có đủ không" style="font-weight:700;padding:6px 10px;cursor:pointer;background:#FFF3D9;border:1px solid #E8C878;border-radius:6px;display:inline-block">🔍 ${editingOrder?fmt(editingOrder.qty)+' kg':'0 kg'}</div>
-            </div>
-          </div>
-          <div id="ordQtyBreakdown" style="font-size:11px;color:var(--muted);margin-top:6px">${editingOrder?qtyBreakdownText(state.packingTypes.map(pk=>({packingId:pk.id, packQty: parseVNNumber(orderPackQtyFor(editingOrder,pk.id))||0})), parseVNNumber(orderRawKgFor(editingOrder))||0):''}</div>
-          <div id="ordQtyExceedWarning" style="font-size:12px;color:#9C3F2B;font-weight:600;margin-top:6px"></div>
-          <p class="section-note" style="margin-top:4px">Nhập số thùng/can sẽ tự trừ vào "Kg lẻ" để giữ nguyên tổng sản lượng (không cộng dồn, không tăng NVL) — chỉ khi bạn tự sửa ô "Kg lẻ" thì tổng mới thay đổi. Nếu đóng gói vượt quá tổng ban đầu, hệ thống sẽ cảnh báo để bạn thêm NVL phát sinh nếu cần.</p>
+            <p class="section-note" style="margin-top:4px">Nhập số thùng/can sẽ tự trừ vào "Số kg làm" để giữ nguyên tổng.</p>
+          </details>
+          <div id="ordQtyBreakdown" style="font-size:11px;color:var(--muted);margin-top:4px">${editingOrder?qtyBreakdownText(state.packingTypes.map(pk=>({packingId:pk.id, packQty: parseVNNumber(orderPackQtyFor(editingOrder,pk.id))||0})), parseVNNumber(orderRawKgFor(editingOrder))||0):''}</div>
+          <div id="ordQtyExceedWarning" style="font-size:12px;color:#9C3F2B;font-weight:600;margin-top:4px"></div>
         </div>
-        ${renderOrderExtraLinesSection()}
+        ${(editingOrder && orderExtraLines.length)?renderOrderExtraLinesSection():'<p class="section-note" style="margin:0">Cho thêm NVL (chỉnh nhớt, thêm phần B...): làm trong chi tiết lô sau khi tạo.</p>'}
         <button type="submit" class="btn">${editingOrder?'Cập nhật':'+ Tạo lệnh sản xuất'}</button>
         ${editingOrder?`<button type="button" class="btn-cancel-edit" onclick="orderExtraLines=[]; editing.orderExtraLineIdx=null; cancelEdit('order')">Huỷ</button>`:''}
       </form>
@@ -4103,6 +4099,14 @@ function onPackFieldChange(){
     rawEl.value = remainder>0 ? remainder : '';
   }
   updateOrderQtyTotal();
+}
+function ordProductChanged(){
+  if(!editing.order){
+    const pid=document.getElementById('ordProduct').value; const b=getBomBatchSize(pid); const rawEl=document.getElementById('ordRawKg');
+    if(rawEl && b>1){ rawEl.value=fmt(b); }
+    onRawKgFieldChange(); return;
+  }
+  updateOrderPreview();
 }
 function onRawKgFieldChange(){
   orderFormBaseTotal = getOrderQtyBreakdown().totalQty;
@@ -5668,7 +5672,7 @@ loadState();
 <script id="sx-sync">
 /* ===== Kho chung SX (noibobaocao4) — đồng bộ điện thoại ===== */
 (function(){
-  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-12';
+  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-13';
   var PHONE=!!window.__SX_LOADER_KEY, remoteAt=0, busy=false, pushT=null, st='';
   function badge(t,c){ try{ var el=document.getElementById('sxCloud'); if(!el){ var b=document.getElementById('fileDirtyBadge'); if(!b) return; el=document.createElement('span'); el.id='sxCloud'; el.style.cssText='margin-left:8px;font-weight:700;'; b.parentNode.insertBefore(el,b.nextSibling); if(PHONE) b.style.display='none'; } el.textContent=t; el.style.color=c||'#4B7A51'; }catch(e){} }
   function q(a){ return URL_+'?k='+encodeURIComponent(KEY_)+'&a='+a+'&_='+Date.now(); }
