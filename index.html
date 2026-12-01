@@ -2506,7 +2506,7 @@ const LOT_SOLVENTS = ['D3','M5','M4','M3','M2','A','TO','D2','T','DMF','THF','CY
 function lotBaseLines(oid){ return state.nvlTx.filter(t=>t.orderId===oid && t.type==='out' && t.source!=='lot_add'); }
 function lotDr(oid){ if(!lotDraft[oid]) lotDraft[oid]={pct:50, group:'B', lines:[], why:''}; return lotDraft[oid]; }
 function lotStd(order){ /* công thức chuẩn hiện hành × số kg của lô */
-  const m={}; (state.bom[order.productId]||[]).forEach(l=>{ m[l.materialId]=Math.round(l.qty*Number(order.qty||0)*100)/100; }); return m;
+  const m={}; (state.bom[order.productId]||[]).forEach(l=>{ m[l.materialId]=Math.round(l.qty*Number((state.bomBatchSize||{})[order.productId]||order.qty||0)*100)/100; }); return m;
 }
 function lotHave(oid){ const m={}; state.nvlTx.filter(t=>t.orderId===oid&&t.type==='out').forEach(t=>{ m[t.materialId]=(m[t.materialId]||0)+Number(t.qty||0); }); return m; }
 function lotIsSolvent(mid){ return LOT_SOLVENTS.indexOf(String(materialName(mid)).trim().toUpperCase())>=0; }
@@ -2562,7 +2562,7 @@ function renderLotAdditions(order){
   let totalTbl='';
   { const std=lotStd(order), have=lotHave(oid); const ids=Object.keys(std); Object.keys(have).forEach(m=>{ if(ids.indexOf(m)<0) ids.push(m); });
     if(ids.length){
-      totalTbl=`<table class="tbl-bom" style="width:auto;font-size:12px;margin-top:8px"><thead><tr><th style="padding:4px 8px">NVL</th><th style="padding:4px 8px">Đã có trong lô (cân + thêm)</th><th style="padding:4px 8px">Chuẩn mới</th><th style="padding:4px 8px">Chênh</th></tr></thead><tbody>${ids.map(mid=>{ const h=have[mid]||0, c=std[mid]||0, df=Math.round((c-h)*100)/100; const txt=Math.abs(df)<0.005?'':(df>0?'thiếu '+fmt(df):'dư '+fmt(-df)); return `<tr><td style="padding:3px 8px">${esc(materialName(mid))}</td><td class="num" style="padding:3px 8px">${h?fmt(h):'–'}</td><td class="num" style="padding:3px 8px">${std[mid]!==undefined?fmt(c):'–'}</td><td class="num" style="padding:3px 8px;${df>0.005?'color:#B9601E;font-weight:700':'color:var(--muted)'}">${txt}</td></tr>`; }).join('')}</tbody></table><div class="section-note" style="margin:4px 0 0">Chuẩn mới = công thức hiện hành × ${fmt(order.qty)} kg. Dư = đã cho vào mẻ, không trừ lại. Tiền NVL các lần thêm: ${fmt(Math.round(addCost))} đ (đã tính vào giá vốn).</div>`;
+      totalTbl=`<table class="tbl-bom" style="width:auto;font-size:12px;margin-top:8px"><thead><tr><th style="padding:4px 8px">NVL</th><th style="padding:4px 8px">Đã có trong lô (cân + thêm)</th><th style="padding:4px 8px">Chuẩn mới</th><th style="padding:4px 8px">Chênh</th></tr></thead><tbody>${ids.map(mid=>{ const h=have[mid]||0, c=std[mid]||0, df=Math.round((c-h)*100)/100; const txt=Math.abs(df)<0.005?'':(df>0?'thiếu '+fmt(df):'dư '+fmt(-df)); return `<tr><td style="padding:3px 8px">${esc(materialName(mid))}</td><td class="num" style="padding:3px 8px">${h?fmt(h):'–'}</td><td class="num" style="padding:3px 8px">${std[mid]!==undefined?fmt(c):'–'}</td><td class="num" style="padding:3px 8px;${df>0.005?'color:#B9601E;font-weight:700':'color:var(--muted)'}">${txt}</td></tr>`; }).join('')}</tbody></table><div class="section-note" style="margin:4px 0 0">Chuẩn mới = công thức hiện hành, 1 mẻ ${fmt((state.bomBatchSize||{})[order.productId]||order.qty)} kg. Dư = đã cho vào mẻ, không trừ lại. Tiền NVL các lần thêm: ${fmt(Math.round(addCost))} đ (đã tính vào giá vốn).</div>`;
     } }
   const draftHtml = locked?'':`<div style="margin-top:10px;padding:8px 10px;background:#EEF6EA;border-radius:10px">
       <b style="font-size:13px">＋ Cho thêm trong đợt:</b>
@@ -5686,7 +5686,7 @@ loadState();
 <script id="sx-sync">
 /* ===== Kho chung SX (noibobaocao4) — đồng bộ điện thoại ===== */
 (function(){
-  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-14';
+  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-15';
   var PHONE=!!window.__SX_LOADER_KEY, remoteAt=0, busy=false, pushT=null, st='';
   function badge(t,c){ try{ var el=document.getElementById('sxCloud'); if(!el){ var b=document.getElementById('fileDirtyBadge'); if(!b) return; el=document.createElement('span'); el.id='sxCloud'; el.style.cssText='margin-left:8px;font-weight:700;'; b.parentNode.insertBefore(el,b.nextSibling); if(PHONE) b.style.display='none'; } el.textContent=t; el.style.color=c||'#4B7A51'; }catch(e){} }
   function q(a){ return URL_+'?k='+encodeURIComponent(KEY_)+'&a='+a+'&_='+Date.now(); }
