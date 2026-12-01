@@ -1212,6 +1212,56 @@ function addZnoMaterialOnce(){
   state.materials.push({id: uid(), name:'ZnO', unit:'kg', fullName:'Zinc Oxide hoạt tính 99,7%', note:'Thêm 30/11/2026 để thử lô 339 (cao su TG-1/TG2, khoảng 5% = 3,5 kg/mẻ 500kg)', price:0, minStock:0});
   return true;
 }
+function updateBom339PhanB1DecOnce(){
+  /* Sếp chốt 01/12/2026: sửa định mức 339 PHẦN B (chất rắn) theo phiếu thực tế; phần A (dung môi) KHÔNG đổi.
+     Giữ kg dòng phần A, lịch sử định mức giữ nguyên (ghi logBomChange), cỡ mẻ gốc = tổng mới. Chạy 1 lần. */
+  if(state._bom339B_1Dec) return false;
+  const prod = (state.products||[]).find(p=>String(p.name).trim()==='339');
+  if(!prod || !state.bom || !state.bom[prod.id] || !state.bom[prod.id].length) return false; /* chưa có 339 -> thử lại lần mở sau */
+  const norm = n=>String(n||'').trim().toUpperCase();
+  const findMat = names=>state.materials.find(m=>names.indexOf(norm(m.name))>=0);
+  const target = [ /* [tên NVL trong app (các tên có thể), kg] */
+    [['TG2'],30],[['TG-1','TG1'],45],[['PR'],35],[['HA-100','H100'],6],[['TR'],9],
+    [['YFM'],4.3],[['TPR'],13],[['IA'],2.5],[['IR-10'],2.5],[['AD'],0.6]
+  ];
+  const resolved = [];
+  for(const [names,kg] of target){
+    const m = findMat(names);
+    if(!m){ console.warn('339 phần B: không thấy NVL', names.join('/')); return false; } /* thiếu NVL -> không làm nửa chừng */
+    resolved.push([m,kg]);
+  }
+  const A_NAMES = ['D3','M5','M4','M3','A','TO','D2','T','MEK'];
+  const lines = state.bom[prod.id];
+  const batch = Number(state.bomBatchSize && state.bomBatchSize[prod.id]) || 1;
+  const date = todayStr();
+  const keepIds = new Set(resolved.map(([m])=>m.id));
+  /* kg hiện tại từng dòng */
+  const kgOf = {}; lines.forEach(l=>{ kgOf[l.materialId] = l.qty*batch; });
+  const newLines = []; /* {materialId, kg} */
+  lines.forEach(l=>{
+    const mname = norm(materialName(l.materialId));
+    const isA = A_NAMES.indexOf(mname)>=0;
+    if(isA){ newLines.push({materialId:l.materialId, kg:l.qty*batch, oldQty:l.qty, isA:true}); }
+    else if(keepIds.has(l.materialId)){ /* sẽ đặt theo bảng */ }
+    else { logBomChange(prod.id, l.materialId, l.qty, null, null, date); } /* NVL phần B không còn trong công thức: gỡ khỏi định mức, NVL vẫn giữ trong danh mục, lịch sử giữ */
+  });
+  resolved.forEach(([m,kg])=>{
+    const old = lines.find(l=>l.materialId===m.id);
+    newLines.push({materialId:m.id, kg, oldQty: old? old.qty : null, isA:false});
+  });
+  const total = newLines.reduce((a,x)=>a+x.kg,0);
+  if(!(total>0)) return false;
+  state.bom[prod.id] = newLines.map(x=>({materialId:x.materialId, qty:x.kg/total}));
+  newLines.forEach(x=>{
+    if(x.isA) return; /* phần A: kg không đổi, không ghi lịch sử */
+    const nq = x.kg/total;
+    if(x.oldQty===null || Math.abs(x.oldQty-nq)>1e-12) logBomChange(prod.id, x.materialId, x.oldQty, nq, null, date);
+  });
+  if(!state.bomBatchSize) state.bomBatchSize = {};
+  state.bomBatchSize[prod.id] = total;
+  state._bom339B_1Dec = true;
+  return true;
+}
 function loadState(){
   let seed = null;
   try{
@@ -1262,6 +1312,7 @@ function loadState(){
   if(seedNvlPurchasesH1_2026Once()) needsSave = true;
   if(fixMissingNhuaThongApr2026Once()) needsSave = true;
   if(addZnoMaterialOnce()) needsSave = true;
+  if(updateBom339PhanB1DecOnce()) needsSave = true;
   if(needsSave) saveState(true);
   if(usedUnsavedLocal) fileDirty = true;
   document.getElementById('yearInput').value = currentYear;
@@ -5429,7 +5480,7 @@ loadState();
 <script id="sx-sync">
 /* ===== Kho chung SX (noibobaocao4) — đồng bộ điện thoại ===== */
 (function(){
-  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-11-30-1';
+  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-1';
   var PHONE=!!window.__SX_LOADER_KEY, remoteAt=0, busy=false, pushT=null, st='';
   function badge(t,c){ try{ var el=document.getElementById('sxCloud'); if(!el){ var b=document.getElementById('fileDirtyBadge'); if(!b) return; el=document.createElement('span'); el.id='sxCloud'; el.style.cssText='margin-left:8px;font-weight:700;'; b.parentNode.insertBefore(el,b.nextSibling); if(PHONE) b.style.display='none'; } el.textContent=t; el.style.color=c||'#4B7A51'; }catch(e){} }
   function q(a){ return URL_+'?k='+encodeURIComponent(KEY_)+'&a='+a+'&_='+Date.now(); }
