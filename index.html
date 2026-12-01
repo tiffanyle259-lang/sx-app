@@ -2591,7 +2591,7 @@ function renderOrderDetailRow(order, colspan){
     return {lab, note, date:String(h.date||'').split('-').reverse().slice(0,2).join('/'), m, c:[XP.l2,XP.l3,XP.l4,XP.l5][i%4]}; });
   const xStd=pend?{}:lotStd(order), xHave=lotHave(order.id);
   const xOn=!pend && (xCols.length>0 || Object.keys(xStd).length>0);
-  const xTot=xCols.length>0; const XN=xOn?xCols.length+2+(xTot?1:0):0;
+  const xTot=false; const XN=xOn?xCols.length+2+(xTot?1:0):0;
   const big=xOn?15:19;
   const xCells=mid=>{ if(!xOn) return ''; const h=xHave[mid]||0, c=xStd[mid], df=c===undefined?null:Math.round((c-h)*100)/100;
     return xCols.map(cc=>`<td class="num" style="padding:7px 4px 11px">${cc.m[mid]?xChip(fmt(cc.m[mid]),cc.c):'–'}</td>`).join('')
@@ -5707,7 +5707,7 @@ loadState();
 <script id="sx-sync">
 /* ===== Kho chung SX (noibobaocao4) — đồng bộ điện thoại ===== */
 (function(){
-  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-19';
+  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-20';
   var PHONE=!!window.__SX_LOADER_KEY, remoteAt=0, busy=false, pushT=null, st='';
   function badge(t,c){ try{ var el=document.getElementById('sxCloud'); if(!el){ var b=document.getElementById('fileDirtyBadge'); if(!b) return; el=document.createElement('span'); el.id='sxCloud'; el.style.cssText='margin-left:8px;font-weight:700;'; b.parentNode.insertBefore(el,b.nextSibling); if(PHONE) b.style.display='none'; } el.textContent=t; el.style.color=c||'#4B7A51'; }catch(e){} }
   function q(a){ return URL_+'?k='+encodeURIComponent(KEY_)+'&a='+a+'&_='+Date.now(); }
