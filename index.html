@@ -2582,7 +2582,7 @@ function renderLotAdditions(order){
         <div style="margin-top:6px"><input id="lotWhy_${oid}" type="text" placeholder="Lý do (VD: thêm 50% phần B / chỉnh nhớt)" value="${esc(d.why||'')}" style="width:280px;margin-right:6px"><button type="button" class="btn go" onclick="lotSave('${oid}')">${d.editAddId?'Ghi lại lần '+d.editNo:'Ghi lần cho thêm'}</button></div>`:''}
     </div>`;
   if(!gl.length && locked) return '';
-  return `<div style="margin-top:12px"><div style="font-weight:700">Các lần cho thêm trong đợt (${gl.length})</div>${hist||'<div class="section-note">Chưa có lần cho thêm nào. Lần 1 = bảng cân ở trên.</div>'}${totalTbl}${draftHtml}</div>`;
+  return `${draftHtml}<div style="margin-top:12px"><div style="font-weight:700">Các lần cho thêm trong đợt (${gl.length})</div>${hist||'<div class="section-note">Chưa có lần cho thêm nào. Lần 1 = bảng cân ở trên.</div>'}${totalTbl}</div>`;
 }
 function renderOrderDetailRow(order, colspan){
   const pend=orderPending(order), wmap=order.weighed||{};
@@ -2680,7 +2680,7 @@ function renderOrderDetailRow(order, colspan){
     </tr>`;
   }).join('');
   const missStd=Object.keys(stdMap).filter(mid=>!lines.some(x=>x.materialId===mid));
-  const addHtml = isOrderLocked(order.id)?'':`<tr><td colspan="${(pend?8:7)+XN}" style="background:#EEF6EA;padding:10px 12px">
+  const addHtml = (isOrderLocked(order.id)||!pend)?'':`<tr><td colspan="${(pend?8:7)+XN}" style="background:#EEF6EA;padding:10px 12px">
       ${missStd.length?`<div style="font-size:12px;margin-bottom:8px;color:#8a5200">Chuẩn có, lô này đang bỏ: ${missStd.map(mid=>`<button type="button" class="btn" style="padding:3px 9px;font-size:12px;margin:2px" onclick="addOrderNvlLine('${order.id}','${mid}',${Math.round(stdMap[mid]*1000)/1000})">＋ ${esc(materialName(mid))} ${fmt(Math.round(stdMap[mid]*10)/10)} kg</button>`).join('')}</div>`:''}
       <b style="font-size:13px">＋ Thêm / thay NVL cho lô này:</b>
       <select id="ordAddMat_${order.id}" style="margin:0 6px">${state.materials.filter(m=>!lines.some(x=>x.materialId===m.id)).map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select>
@@ -5716,7 +5716,7 @@ loadState();
 <script id="sx-sync">
 /* ===== Kho chung SX (noibobaocao4) — đồng bộ điện thoại ===== */
 (function(){
-  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-22';
+  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-23';
   var PHONE=!!window.__SX_LOADER_KEY, remoteAt=0, busy=false, pushT=null, st='';
   function badge(t,c){ try{ var el=document.getElementById('sxCloud'); if(!el){ var b=document.getElementById('fileDirtyBadge'); if(!b) return; el=document.createElement('span'); el.id='sxCloud'; el.style.cssText='margin-left:8px;font-weight:700;'; b.parentNode.insertBefore(el,b.nextSibling); if(PHONE) b.style.display='none'; } el.textContent=t; el.style.color=c||'#4B7A51'; }catch(e){} }
   function q(a){ return URL_+'?k='+encodeURIComponent(KEY_)+'&a='+a+'&_='+Date.now(); }
