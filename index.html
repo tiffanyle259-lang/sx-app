@@ -2560,9 +2560,16 @@ function renderLotAdditions(order){
   const hist=gl.map(g=>{ const h=g[0]; g.forEach(x=>{ const m=state.materials.find(mm=>mm.id===x.materialId); addCost+=Number(x.qty||0)*(m?(computeAvgPrice(m,x.date).value||0):0); });
     return `<div style="padding:4px 0;border-bottom:1px dashed #d8ccb0"><b>Lần ${h.addNo}</b> · ${esc(String(h.date||'').split('-').reverse().slice(0,2).join('/'))}${hhmm(h.at)} · ${esc(h.note||'')}: ${g.map(x=>esc(materialName(x.materialId))+' '+fmt(x.qty)).join(', ')} ${locked?'':`<button class="btn-del" title="Xoá lần này" onclick="lotDeleteAdd('${oid}','${h.addId}')">✕</button>`}</div>`; }).join('');
   let totalTbl='';
-  { const std=lotStd(order), have=lotHave(oid); const ids=Object.keys(std); Object.keys(have).forEach(m=>{ if(ids.indexOf(m)<0) ids.push(m); });
+  { const std=lotStd(order), have=lotHave(oid);
+    const base={}; state.nvlTx.filter(t=>t.orderId===oid&&t.type==='out'&&t.source!=='lot_add').forEach(t=>{ base[t.materialId]=(base[t.materialId]||0)+Number(t.qty||0); });
+    const cols=gl.map(g=>{ const m={}; g.forEach(x=>{ m[x.materialId]=(m[x.materialId]||0)+Number(x.qty||0); }); const h=g[0]; return {no:h.addNo, lab:'Lần '+h.addNo, sub:String(h.date||'').split('-').reverse().slice(0,2).join('/')+(h.note?' · '+h.note:''), m}; });
+    const ids=Object.keys(std); Object.keys(have).forEach(m=>{ if(ids.indexOf(m)<0) ids.push(m); });
     if(ids.length){
-      totalTbl=`<table class="tbl-bom" style="width:auto;font-size:12px;margin-top:8px"><thead><tr><th style="padding:4px 8px">NVL</th><th style="padding:4px 8px">Đã có trong lô (cân + thêm)</th><th style="padding:4px 8px">Chuẩn mới</th><th style="padding:4px 8px">Chênh</th></tr></thead><tbody>${ids.map(mid=>{ const h=have[mid]||0, c=std[mid]||0, df=Math.round((c-h)*100)/100; const txt=Math.abs(df)<0.005?'':(df>0?'thiếu '+fmt(df):'dư '+fmt(-df)); return `<tr><td style="padding:3px 8px">${esc(materialName(mid))}</td><td class="num" style="padding:3px 8px">${h?fmt(h):'–'}</td><td class="num" style="padding:3px 8px">${std[mid]!==undefined?fmt(c):'–'}</td><td class="num" style="padding:3px 8px;${df>0.005?'color:#B9601E;font-weight:700':'color:var(--muted)'}">${txt}</td></tr>`; }).join('')}</tbody></table><div class="section-note" style="margin:4px 0 0">Chuẩn mới = công thức hiện hành, 1 mẻ ${fmt((state.bomBatchSize||{})[order.productId]||order.qty)} kg. Dư = đã cho vào mẻ, không trừ lại. Tiền NVL các lần thêm: ${fmt(Math.round(addCost))} đ (đã tính vào giá vốn).</div>`;
+      const th='style="padding:4px 8px"';
+      const colHead=cols.map(c=>`<th ${th}>${esc(c.lab)}<div style="font-weight:400;font-size:10px;max-width:130px">${esc(c.sub)}</div></th>`).join('');
+      const rows=ids.map(mid=>{ const h=have[mid]||0, c=std[mid]||0, df=Math.round((c-h)*100)/100; const txt=Math.abs(df)<0.005?'':(df>0?'thiếu '+fmt(df):'dư '+fmt(-df));
+        return `<tr><td style="padding:3px 8px">${esc(materialName(mid))}</td><td class="num" style="padding:3px 8px">${base[mid]?fmt(base[mid]):'–'}</td>${cols.map(cc=>`<td class="num" style="padding:3px 8px">${cc.m[mid]?fmt(cc.m[mid]):'–'}</td>`).join('')}<td class="num" style="padding:3px 8px;font-weight:700">${h?fmt(h):'–'}</td><td class="num" style="padding:3px 8px">${std[mid]!==undefined?fmt(c):'–'}</td><td class="num" style="padding:3px 8px;${df>0.005?'color:#B9601E;font-weight:700':'color:var(--muted)'}">${txt}</td></tr>`; }).join('');
+      totalTbl=`<table class="tbl-bom" style="width:auto;font-size:12px;margin-top:8px"><thead><tr><th ${th}>NVL</th><th ${th}>Lần 1 (cân)</th>${colHead}<th ${th}>Tổng</th><th ${th}>Chuẩn mới</th><th ${th}>Chênh</th></tr></thead><tbody>${rows}</tbody></table><div class="section-note" style="margin:4px 0 0">Chuẩn mới = công thức hiện hành, 1 mẻ ${fmt((state.bomBatchSize||{})[order.productId]||order.qty)} kg. Dư = đã cho vào mẻ, không trừ lại. Tiền NVL các lần thêm: ${fmt(Math.round(addCost))} đ (đã tính vào giá vốn).</div>`;
     } }
   const draftHtml = locked?'':`<div style="margin-top:10px;padding:8px 10px;background:#EEF6EA;border-radius:10px">
       <b style="font-size:13px">＋ Cho thêm trong đợt:</b>
@@ -5686,7 +5693,7 @@ loadState();
 <script id="sx-sync">
 /* ===== Kho chung SX (noibobaocao4) — đồng bộ điện thoại ===== */
 (function(){
-  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-15';
+  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-16';
   var PHONE=!!window.__SX_LOADER_KEY, remoteAt=0, busy=false, pushT=null, st='';
   function badge(t,c){ try{ var el=document.getElementById('sxCloud'); if(!el){ var b=document.getElementById('fileDirtyBadge'); if(!b) return; el=document.createElement('span'); el.id='sxCloud'; el.style.cssText='margin-left:8px;font-weight:700;'; b.parentNode.insertBefore(el,b.nextSibling); if(PHONE) b.style.display='none'; } el.textContent=t; el.style.color=c||'#4B7A51'; }catch(e){} }
   function q(a){ return URL_+'?k='+encodeURIComponent(KEY_)+'&a='+a+'&_='+Date.now(); }
