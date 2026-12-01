@@ -1305,6 +1305,23 @@ function updateBom339PhanA1DecOnce(){
   state._bom339A3_1Dec = true;
   return true;
 }
+function addBom339RefStdOnce(){
+  /* Sếp chốt 01/12/2026: công thức CHUẨN 339 vẫn ghi A để tham chiếu (thực tế dùng M5 thay D3, M2 thay A vì A hết hàng). Lưu bản tham chiếu CHỈ XEM trong bomVersions, KHÔNG nằm trong định mức chính nên không trừ kho. */
+  if(state._bom339RefA_1Dec) return false;
+  const prod = (state.products||[]).find(p=>String(p.name).trim()==='339');
+  if(!prod || !state._bom339A3_1Dec) return false;
+  const norm = n=>String(n||'').trim().toUpperCase();
+  const find = nm=>state.materials.find(m=>norm(m.name)===nm);
+  const spec = [['D3',110],['M4',50],['M3',60],['A',40],['TO',50],['D2',50],
+    ['TG2',30],['TG-1',45],['PR',35],['HA-100',6],['TR',9],['YFM',4.3],['TPR',13],['IA',2.5],['IR-10',2.5],['AD',0.6]];
+  const lines = [];
+  for(const [nm,kg] of spec){ const m=find(nm); if(!m) return false; lines.push({materialId:m.id, qty:kg}); }
+  const total = lines.reduce((a,l)=>a+l.qty,0);
+  if(!state.bomVersions) state.bomVersions = [];
+  state.bomVersions.push({id: uid(), productId: prod.id, label:'Công thức CHUẨN 339 theo phiếu 28/11 (tham chiếu, có A và D3) — thực tế dùng M5 110 thay D3 và M2 40 thay A (A hết hàng)', date: todayStr(), batch: total, lines: lines.map(l=>({materialId:l.materialId, qty:l.qty/total}))});
+  state._bom339RefA_1Dec = true;
+  return true;
+}
 function loadState(){
   let seed = null;
   try{
@@ -1357,6 +1374,7 @@ function loadState(){
   if(addZnoMaterialOnce()) needsSave = true;
   if(updateBom339PhanB1DecOnce()) needsSave = true;
   if(updateBom339PhanA1DecOnce()) needsSave = true;
+  if(addBom339RefStdOnce()) needsSave = true;
   if(needsSave) saveState(true);
   if(usedUnsavedLocal) fileDirty = true;
   document.getElementById('yearInput').value = currentYear;
@@ -5531,7 +5549,7 @@ loadState();
 <script id="sx-sync">
 /* ===== Kho chung SX (noibobaocao4) — đồng bộ điện thoại ===== */
 (function(){
-  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-8';
+  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-9';
   var PHONE=!!window.__SX_LOADER_KEY, remoteAt=0, busy=false, pushT=null, st='';
   function badge(t,c){ try{ var el=document.getElementById('sxCloud'); if(!el){ var b=document.getElementById('fileDirtyBadge'); if(!b) return; el=document.createElement('span'); el.id='sxCloud'; el.style.cssText='margin-left:8px;font-weight:700;'; b.parentNode.insertBefore(el,b.nextSibling); if(PHONE) b.style.display='none'; } el.textContent=t; el.style.color=c||'#4B7A51'; }catch(e){} }
   function q(a){ return URL_+'?k='+encodeURIComponent(KEY_)+'&a='+a+'&_='+Date.now(); }
