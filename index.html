@@ -1271,6 +1271,35 @@ function updateBom339PhanB1DecOnce(){
   state._bom339B_1Dec = true;
   return true;
 }
+function updateBom339M5Once(){
+  /* Sếp chốt 01/12/2026: phần A của 339 dùng M5 (MCH) 110kg thay D3 110kg. Không xoá NVL; gỡ dòng D3 khỏi định mức (ghi lịch sử), lưu nguyên bản trước khi đổi vào bomVersions. */
+  if(state._bom339M5_1Dec) return false;
+  const prod = (state.products||[]).find(p=>String(p.name).trim()==='339');
+  if(!prod || !state.bom || !state.bom[prod.id] || !state.bom[prod.id].length) return false;
+  if(!state._bom339B_1Dec) return false; /* chờ bản sửa phần B chạy trước */
+  const norm = n=>String(n||'').trim().toUpperCase();
+  const m5 = state.materials.find(m=>norm(m.name)==='M5');
+  const d3 = state.materials.find(m=>norm(m.name)==='D3');
+  if(!m5 || !d3) return false;
+  const lines = state.bom[prod.id];
+  const batch = Number(state.bomBatchSize && state.bomBatchSize[prod.id]) || 1;
+  const date = todayStr();
+  if(!state.bomVersions) state.bomVersions = [];
+  state.bomVersions.push({id: uid(), productId: prod.id, label:'Định mức CŨ (trước khi đổi D3 → M5 ngày 01/12/2026) — giữ nguyên để tham chiếu', date: date, batch: batch, lines: lines.map(l=>({materialId:l.materialId, qty:l.qty}))});
+  const kg = lines.map(l=>({materialId:l.materialId, kg:l.qty*batch, oldQty:l.qty}));
+  const oldD3 = kg.find(x=>x.materialId===d3.id);
+  const oldM5 = kg.find(x=>x.materialId===m5.id);
+  let out = kg.filter(x=>x.materialId!==d3.id && x.materialId!==m5.id);
+  out.push({materialId:m5.id, kg:110, oldQty: oldM5? oldM5.oldQty : null, touched:true});
+  const total = out.reduce((a,x)=>a+x.kg,0);
+  if(!(total>0)) return false;
+  if(oldD3) logBomChange(prod.id, d3.id, oldD3.oldQty, null, null, date);
+  state.bom[prod.id] = out.map(x=>({materialId:x.materialId, qty:x.kg/total}));
+  out.forEach(x=>{ if(x.touched) logBomChange(prod.id, x.materialId, x.oldQty, x.kg/total, null, date); });
+  state.bomBatchSize[prod.id] = total;
+  state._bom339M5_1Dec = true;
+  return true;
+}
 function loadState(){
   let seed = null;
   try{
@@ -1322,6 +1351,7 @@ function loadState(){
   if(fixMissingNhuaThongApr2026Once()) needsSave = true;
   if(addZnoMaterialOnce()) needsSave = true;
   if(updateBom339PhanB1DecOnce()) needsSave = true;
+  if(updateBom339M5Once()) needsSave = true;
   if(needsSave) saveState(true);
   if(usedUnsavedLocal) fileDirty = true;
   document.getElementById('yearInput').value = currentYear;
@@ -5496,7 +5526,7 @@ loadState();
 <script id="sx-sync">
 /* ===== Kho chung SX (noibobaocao4) — đồng bộ điện thoại ===== */
 (function(){
-  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-3';
+  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-4';
   var PHONE=!!window.__SX_LOADER_KEY, remoteAt=0, busy=false, pushT=null, st='';
   function badge(t,c){ try{ var el=document.getElementById('sxCloud'); if(!el){ var b=document.getElementById('fileDirtyBadge'); if(!b) return; el=document.createElement('span'); el.id='sxCloud'; el.style.cssText='margin-left:8px;font-weight:700;'; b.parentNode.insertBefore(el,b.nextSibling); if(PHONE) b.style.display='none'; } el.textContent=t; el.style.color=c||'#4B7A51'; }catch(e){} }
   function q(a){ return URL_+'?k='+encodeURIComponent(KEY_)+'&a='+a+'&_='+Date.now(); }
