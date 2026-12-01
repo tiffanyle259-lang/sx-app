@@ -1305,6 +1305,18 @@ function updateBom339PhanA1DecOnce(){
   state._bom339A3_1Dec = true;
   return true;
 }
+function fixOld339Ha100Once(){
+  /* Sếp 01/12/2026: HA-100 có từ đầu trong công thức 339 (6kg), bản cũ bị ghi thiếu. Thêm vào bản "trước khi sửa phần B" và snapshot các lệnh 339 do migration B tạo. Không xoá/đè số khác. */
+  if(state._bom339Ha100_1Dec) return false;
+  const prod=(state.products||[]).find(p=>String(p.name).trim()==='339');
+  const ha=(state.materials||[]).find(m=>String(m.name).trim().toUpperCase()==='HA-100');
+  if(!prod || !ha || !state._bom339B_1Dec) return false;
+  const add=(lines,batch)=>{ if(!Array.isArray(lines) || lines.some(l=>l.materialId===ha.id)) return null; const b=Number(batch)||lines.reduce((a,l)=>a+l.qty,0)||1; const nb=b+6; return {lines: lines.map(l=>({...l, qty:l.qty*b/nb})).concat([{materialId:ha.id, qty:6/nb}]), batch:nb}; };
+  (state.bomVersions||[]).forEach(v=>{ if(v.productId===prod.id && /trước khi sửa phần B/.test(v.label||'')){ const r=add(v.lines, v.batch); if(r){ v.lines=r.lines; v.batch=r.batch; v.label=v.label+' (đã bổ sung HA-100 6kg, ghi thiếu)'; } } });
+  (state.orders||[]).forEach(o=>{ if(o.productId===prod.id && o.bomSnapshot && o.bomSnapshot.savedOn){ const r=add(o.bomSnapshot.lines, o.bomSnapshot.batch); if(r){ o.bomSnapshot.lines=r.lines; o.bomSnapshot.batch=r.batch; } } });
+  state._bom339Ha100_1Dec=true;
+  return true;
+}
 function addBom339RefStdOnce(){
   /* Sếp chốt 01/12/2026: công thức CHUẨN 339 vẫn ghi A để tham chiếu (thực tế dùng M5 thay D3, M2 thay A vì A hết hàng). Lưu bản tham chiếu CHỈ XEM trong bomVersions, KHÔNG nằm trong định mức chính nên không trừ kho. */
   if(state._bom339RefA_1Dec) return false;
@@ -1375,6 +1387,7 @@ function loadState(){
   if(updateBom339PhanB1DecOnce()) needsSave = true;
   if(updateBom339PhanA1DecOnce()) needsSave = true;
   if(addBom339RefStdOnce()) needsSave = true;
+  if(fixOld339Ha100Once()) needsSave = true;
   if(needsSave) saveState(true);
   if(usedUnsavedLocal) fileDirty = true;
   document.getElementById('yearInput').value = currentYear;
@@ -5736,7 +5749,7 @@ loadState();
 <script id="sx-sync">
 /* ===== Kho chung SX (noibobaocao4) — đồng bộ điện thoại ===== */
 (function(){
-  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-32';
+  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-33';
   var PHONE=!!window.__SX_LOADER_KEY, remoteAt=0, busy=false, pushT=null, st='';
   function badge(t,c){ try{ var el=document.getElementById('sxCloud'); if(!el){ var b=document.getElementById('fileDirtyBadge'); if(!b) return; el=document.createElement('span'); el.id='sxCloud'; el.style.cssText='margin-left:8px;font-weight:700;'; b.parentNode.insertBefore(el,b.nextSibling); if(PHONE) b.style.display='none'; } el.textContent=t; el.style.color=c||'#4B7A51'; }catch(e){} }
   function q(a){ return URL_+'?k='+encodeURIComponent(KEY_)+'&a='+a+'&_='+Date.now(); }
