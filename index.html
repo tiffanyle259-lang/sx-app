@@ -3360,6 +3360,32 @@ function doImport(){
 }
 
 
+let bomCmpVer = null;
+function saveBomVersionNow(){
+  if(!bomSelectedProduct) return;
+  const name = prompt('Tên phiên bản (VD: Công thức 339 tháng 12):'); if(!name) return;
+  const reason = prompt('Lý do / ghi chú (có thể để trống):')||'';
+  const lines = state.bom[bomSelectedProduct]||[];
+  if(!state.bomVersions) state.bomVersions = [];
+  state.bomVersions.push({id: uid(), productId: bomSelectedProduct, label: name.trim()+(reason.trim()?' — '+reason.trim():''), date: todayStr(), batch: getBomBatchSize(bomSelectedProduct), lines: lines.map(l=>({materialId:l.materialId, qty:l.qty}))});
+  saveState(); render();
+}
+function restoreBomVersion(vid){
+  const v=(state.bomVersions||[]).find(x=>x.id===vid); if(!v) return;
+  const pid=v.productId;
+  if(!confirm('Dùng bản "'+v.label+'" ('+v.date.split('-').reverse().join('/')+') làm định mức HIỆN HÀNH?\nBản hiện hành bây giờ sẽ được lưu lại thành một phiên bản, không mất bản nào. Các lô đã làm giữ nguyên.')) return;
+  const date=todayStr(); const cur=state.bom[pid]||[]; const batch=getBomBatchSize(pid);
+  state.bomVersions.push({id: uid(), productId: pid, label:'Bản hiện hành trước khi quay lại bản '+v.date.split('-').reverse().join('/')+' (lưu '+date.split('-').reverse().join('/')+')', date, batch, lines: cur.map(l=>({materialId:l.materialId, qty:l.qty}))});
+  const kg = (v.lines||[]).map(l=>({materialId:l.materialId, kg:l.qty*v.batch}));
+  const total = kg.reduce((a,x)=>a+x.kg,0); if(!(total>0)) return;
+  const newLines = kg.map(x=>({materialId:x.materialId, qty:x.kg/total}));
+  const ids=new Set([...cur.map(l=>l.materialId), ...newLines.map(l=>l.materialId)]);
+  ids.forEach(mid=>{ const o=cur.find(l=>l.materialId===mid); const n=newLines.find(l=>l.materialId===mid);
+    const oq=o?o.qty:null, nq=n?n.qty:null;
+    if(oq===null||nq===null||Math.abs(oq-nq)>1e-12) logBomChange(pid, mid, oq, nq, null, date); });
+  state.bom[pid]=newLines; if(!state.bomBatchSize) state.bomBatchSize={}; state.bomBatchSize[pid]=total;
+  saveState(); render();
+}
 function renderDinhMuc(){
   if(bomSelectedProduct===null && state.products.length) bomSelectedProduct = state.products[0].id;
   const bomOptions = state.products.map(p=>`<option value="${p.id}" ${p.id===bomSelectedProduct?'selected':''}>${esc(p.name)}</option>`).join('');
@@ -3433,12 +3459,37 @@ function renderDinhMuc(){
         <thead><tr><th style="width:130px">Ngày</th><th style="width:150px">Nguyên vật liệu</th><th>Thay đổi</th></tr></thead>
         <tbody>${historyRows || `<tr class="empty-row"><td colspan="3">Chưa có thay đổi nào được ghi nhận cho sản phẩm này.</td></tr>`}</tbody>
       </table>` : '';
-  const bomVerHtml = bomSelectedProduct ? (state.bomVersions||[]).filter(v=>v.productId===bomSelectedProduct).map(v=>`
-      <p class="subhead" style="margin-top:16px">${esc(v.label)} — lưu ${v.date.split('-').reverse().join('/')}, cỡ mẻ ${fmt(v.batch)} kg</p>
-      <table class="tbl-bom" style="width:auto;min-width:300px;max-width:420px">
-        <thead><tr><th>Nguyên vật liệu</th><th style="text-align:right">kg / mẻ gốc</th></tr></thead>
-        <tbody>${v.lines.map(l=>`<tr><td>${esc(materialName(l.materialId))}</td><td class="num">${fmt(l.qty*v.batch)}</td></tr>`).join('')}</tbody>
-      </table>`).join('') : '';
+  /* PHIÊN BẢN ĐỊNH MỨC: danh sách + đối chiếu hiện hành với bản chọn + quay lại bản cũ. Không bản nào bị xoá. */
+  const verList = bomSelectedProduct ? (state.bomVersions||[]).filter(v=>v.productId===bomSelectedProduct) : [];
+  const verSorted = verList.slice().reverse(); /* mới lưu ở trên */
+  if(bomCmpVer===null || !verList.some(v=>v.id===bomCmpVer)) bomCmpVer = (verList.filter(v=>!/CHUẨN/.test(v.label||''))[0]||verList[0]||{}).id || null;
+  const cmpV = verList.find(v=>v.id===bomCmpVer);
+  const dFmt = d=>String(d||'').split('-').reverse().join('/');
+  const verRows = verSorted.map(v=>`<tr style="${v.id===bomCmpVer?'background:#FFF6E0':''}">
+      <td style="white-space:nowrap">${dFmt(v.date)}</td><td>${esc(v.label)}</td><td class="num">${fmt(v.batch)}</td>
+      <td style="white-space:nowrap"><button type="button" class="btn" style="padding:3px 9px;font-size:12px" onclick="bomCmpVer='${v.id}'; render();">So sánh</button> <button type="button" class="btn" style="padding:3px 9px;font-size:12px" onclick="restoreBomVersion('${v.id}')">Dùng làm hiện hành</button></td></tr>`).join('');
+  let cmpTable = '';
+  if(cmpV){
+    const ids=[]; bomLines.forEach(l=>{ if(ids.indexOf(l.materialId)<0) ids.push(l.materialId); }); (cmpV.lines||[]).forEach(l=>{ if(ids.indexOf(l.materialId)<0) ids.push(l.materialId); });
+    let tCur=0,tOld=0,tCost=0;
+    const rows = ids.map(mid=>{
+      const cl=bomLines.find(l=>l.materialId===mid); const curKg = cl? cl.qty*batchSize : 0;
+      const ol=(cmpV.lines||[]).find(l=>l.materialId===mid); const oldKg = ol? ol.qty*cmpV.batch : 0;
+      const mat=state.materials.find(m=>m.id===mid); const price = mat? (computeAvgPrice(mat, todayStr()).value||0) : 0;
+      const dk = curKg-oldKg, dc = dk*price; tCur+=curKg; tOld+=oldKg; tCost+=dc;
+      const diff = Math.abs(dk)>0.005;
+      return `<tr><td>${esc(materialName(mid))}</td><td class="num">${cl?fmt(curKg):'–'}</td><td class="num">${ol?fmt(oldKg):'–'}</td><td class="num" style="${diff?'color:#B9601E;font-weight:700':''}">${diff?(dk>0?'+':'')+fmt(dk):''}</td><td class="num" style="${diff?'color:#B9601E':''}">${diff&&price?(dc>0?'+':'')+fmt(Math.round(dc)):''}</td></tr>`;
+    }).join('');
+    cmpTable = `<table class="tbl-bom" style="width:auto;font-size:13px;margin-top:6px">
+        <thead><tr><th>NVL</th><th style="text-align:right">Hiện hành (kg)</th><th style="text-align:right">Bản chọn (kg)</th><th style="text-align:right">Chênh kg</th><th style="text-align:right">Chênh giá vốn (đ)</th></tr></thead>
+        <tbody>${rows}<tr style="font-weight:700;border-top:2px solid var(--line)"><td>TỔNG</td><td class="num">${fmt(tCur)}</td><td class="num">${fmt(tOld)}</td><td class="num">${(tCur-tOld>0?'+':'')+fmt(tCur-tOld)}</td><td class="num">${(tCost>0?'+':'')+fmt(Math.round(tCost))}</td></tr></tbody></table>
+      <p class="section-note">Giá vốn chênh = chênh kg × giá bình quân NVL hôm nay (NVL chưa có giá tính 0). Chữ cam = khác nhau. Thực tế: M5 thay D3, M2 thay A (A hết hàng).</p>`;
+  }
+  const bomCmpHtml = bomSelectedProduct ? `
+      <details style="margin-top:12px" ${verList.length?'open':''}><summary style="cursor:pointer;font-weight:700">Phiên bản định mức (${verList.length} bản cũ) — đối chiếu / quay lại</summary>
+        <div style="margin:6px 0"><button type="button" class="btn" style="padding:4px 10px;font-size:12px" onclick="saveBomVersionNow()">💾 Lưu bản hiện hành thành phiên bản (đặt tên, lý do)</button></div>
+        ${verList.length?`<table class="tbl-bom" style="width:auto;font-size:13px"><thead><tr><th>Ngày lưu</th><th>Tên / lý do</th><th style="text-align:right">Cỡ mẻ (kg)</th><th></th></tr></thead><tbody>${verRows}</tbody></table>${cmpTable}`:'<p class="section-note">Chưa có phiên bản cũ nào.</p>'}
+      </details>` : '';
 
   return `
   <div class="panel">
@@ -3456,6 +3507,7 @@ function renderDinhMuc(){
         <thead><tr><th style="width:230px">Nguyên vật liệu</th><th style="text-align:right;width:190px">Số lượng (mẻ ${fmt(batchSize)}kg)</th><th style="width:70px"></th></tr></thead>
         <tbody>${bomRows}${bomTotalRow}</tbody>
       </table>
+      ${bomCmpHtml}
       ${state.materials.length ? `
       <form class="inline-form" onsubmit="event.preventDefault(); addBomLine();">
         <div class="form-title">+ Thêm dòng định mức (theo mẻ ${fmt(batchSize)}kg)</div>
@@ -3463,8 +3515,7 @@ function renderDinhMuc(){
         <div class="field"><label>Số lượng</label><input id="bomQty" type="text" inputmode="decimal" style="width:100px" value=""></div>
         <button type="submit" class="btn">+ Thêm dòng định mức</button>
       </form>` : `<p class="section-note">Hãy thêm nguyên vật liệu trước khi khai báo định mức.</p>`}
-      ${bomHistoryHtml}
-      ${bomVerHtml}
+      ${bomSelectedProduct ? `<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:700">Lịch sử thay đổi (${historyEntries.length} dòng) — bấm để xem</summary>${bomHistoryHtml}</details>` : ''}
       ` : `<p class="section-note">Hãy thêm ít nhất một sản phẩm để khai báo định mức.</p>`}
     </div>
   </div>`;
@@ -4282,7 +4333,7 @@ function addOrder(month){
     editing.order = null;
   } else {
     orderId = uid();
-    state.orders.push({id: orderId, productId, qty, date, note, done:false});
+    state.orders.push({id: orderId, productId, qty, date, note, done:false, bomSnapshot:{lines:(state.bom[productId]||[]).map(l=>({materialId:l.materialId, qty:l.qty})), batch:getBomBatchSize(productId), savedOn:todayStr()}}); /* lô nhớ công thức chuẩn lúc làm */
   }
   packLines.forEach(l=>{
     state.productTx.push({id: uid(), productId, type:'in', qty: l.kg, date, note: note||'Nhập từ sản xuất', source:'production', orderId, packingId: l.packingId, packQty: l.packQty});
@@ -4290,7 +4341,8 @@ function addOrder(month){
   if(rawKg>0){
     state.productTx.push({id: uid(), productId, type:'in', qty: rawKg, date, note: note||'Nhập từ sản xuất', source:'production', orderId, packingId: null, packQty: null});
   }
-  const bomLines = state.bom[productId] || [];
+  const _odSnap = state.orders.find(o=>o.id===orderId);
+  const bomLines = (_odSnap && _odSnap.productId===productId && _odSnap.bomSnapshot && _odSnap.bomSnapshot.lines) || state.bom[productId] || [];
   if(customLines && customLines.length){
     customLines.forEach(l=>{ state.nvlTx.push({...l, id: uid(), date, qty: l.qty*customRatio}); });
     { const od2=state.orders.find(o=>o.id===orderId); if(od2) od2.custom=true; }
@@ -5549,7 +5601,7 @@ loadState();
 <script id="sx-sync">
 /* ===== Kho chung SX (noibobaocao4) — đồng bộ điện thoại ===== */
 (function(){
-  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-9';
+  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-11';
   var PHONE=!!window.__SX_LOADER_KEY, remoteAt=0, busy=false, pushT=null, st='';
   function badge(t,c){ try{ var el=document.getElementById('sxCloud'); if(!el){ var b=document.getElementById('fileDirtyBadge'); if(!b) return; el=document.createElement('span'); el.id='sxCloud'; el.style.cssText='margin-left:8px;font-weight:700;'; b.parentNode.insertBefore(el,b.nextSibling); if(PHONE) b.style.display='none'; } el.textContent=t; el.style.color=c||'#4B7A51'; }catch(e){} }
   function q(a){ return URL_+'?k='+encodeURIComponent(KEY_)+'&a='+a+'&_='+Date.now(); }
