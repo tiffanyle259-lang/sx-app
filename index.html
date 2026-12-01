@@ -3623,7 +3623,7 @@ function renderDinhMuc(){
   const dd=d=>String(d||'').split('-').reverse().slice(0,2).join('/');
   const curDate=(state.bomHistory||[]).filter(h=>h.productId===bomSelectedProduct&&h.date).map(h=>h.date).sort().pop();
   const vShort=v=>{ const l=String(v.label||''); const m=l.match(/phiếu\s+(\d{1,2}\/\d{1,2})/); if(/CHUẨN/.test(l)) return 'GỐC '+(m?m[1]:dd(v.date)); if(/phần B/.test(l)) return 'ĐÃ DÙNG T11'; if(/phần A/.test(l)) return 'TRUNG GIAN'; if(/quay lại/.test(l)) return 'TRƯỚC QUAY LẠI'; return l.split(/\s+/).slice(0,3).join(' ').toUpperCase(); };
-  const bIds=bomLines.map(l=>l.materialId); showV.forEach(v=>(v.lines||[]).forEach(l=>{ if(bIds.indexOf(l.materialId)<0) bIds.push(l.materialId); }));
+  const bIds=bomLines.map(l=>l.materialId); verAll.forEach(v=>(v.lines||[]).forEach(l=>{ if(bIds.indexOf(l.materialId)<0) bIds.push(l.materialId); }));
   const bRef=showV.slice().reverse().find(v=>!/CHUẨN/.test(v.label||''))||showV[showV.length-1]; const bN=showV.length;
   const bTd=(inner)=>`<td style="padding:5px 3px 8px;text-align:center">${inner}</td>`;
   const bRows=bIds.map(mid=>{
@@ -3633,10 +3633,10 @@ function renderDinhMuc(){
     if(cl && editing.bomMaterial===mid){
       return `<tr>${nameTd.replace(bChip(esc(materialName(mid)),nameC,13),`<select id="bomMatEdit_${mid}" style="width:100%">${bomMatOptionsSelected(mid)}</select>`)}${bN?`<td colspan="${bN}"></td>`:''}<td class="num"><input id="bomQtyEdit_${mid}" type="text" value="${fmt(curKg)}" style="width:80px;text-align:right"></td><td></td><td class="num row-actions"><button class="btn-edit" onclick="saveInlineBomLine('${mid}')" title="Lưu">✔</button><button class="btn-del" onclick="cancelEdit('bomMaterial')" title="Huỷ">✕</button></td></tr>`;
     }
-    const vc=showV.map((v,i)=>{ const o=(v.lines||[]).find(l=>l.materialId===mid); return bTd(o?bChip(fmt(o.qty*v.batch),BP[i%4],bN>=4?12:14):'–'); }).join('');
+    const vc=showV.map((v,i)=>{ const o=(v.lines||[]).find(l=>l.materialId===mid); return bTd(o?bChip(fmt(o.qty*v.batch),BP[i%4],bN>=4?12:14):''); }).join('');
     let df='';
     if(bRef){ const d=(curKg||0)-(refKg||0); if(Math.abs(d)>0.005) df=bChip((d>0?'+':'−')+fmt(Math.abs(d)),d>0?['#FFD0C2','#F29278','#DC7458','#B5543A']:['#ECECEC','#C4C4C4','#A8A8A8','#888888'],12); }
-    return `<tr>${nameTd}${vc}${bTd(curKg!==null?bChip(fmt(curKg),curC,14):'–')}${bN?bTd(df):''}<td class="num row-actions">${cl?`<button class="btn-edit" onclick="editing.bomMaterial='${mid}'; render();" title="Sửa">✎</button><button class="btn-del" onclick="deleteBomLine('${bomSelectedProduct}','${mid}')" title="Bỏ dòng">✕</button>`:''}</td></tr>`;
+    return `<tr>${nameTd}${vc}${bTd(curKg!==null?bChip(fmt(curKg),curC,14):'')}${bN?bTd(df):''}<td class="num row-actions">${cl?`<button class="btn-edit" onclick="editing.bomMaterial='${mid}'; render();" title="Sửa">✎</button><button class="btn-del" onclick="deleteBomLine('${bomSelectedProduct}','${mid}')" title="Bỏ dòng">✕</button>`:''}</td></tr>`;
   }).join('');
   const bTot=`<tr style="font-weight:800;border-top:2px solid var(--line)"><td>TỔNG</td>${showV.map(v=>`<td class="num">${fmt((v.lines||[]).reduce((a,l)=>a+l.qty*v.batch,0))}</td>`).join('')}<td class="num">${fmt(bomTotalQty)}</td>${bN?`<td class="num">${bRef?(()=>{ const d=bomTotalQty-(bRef.lines||[]).reduce((a,l)=>a+l.qty*bRef.batch,0); return Math.abs(d)>0.005?(d>0?'+':'−')+fmt(Math.abs(d)):''; })():''}</td>`:''}<td></td></tr>${bomSumMismatch?`<tr><td colspan="${bN+4}" style="background:#FFF3D9;color:#7A4B0A;font-size:12px;padding:6px 10px">⚠ Tổng các dòng ${fmt(bomTotalQty)}kg, cỡ mẻ ${fmt(batchSize)}kg (lệch ${fmt(bomTotalQty-batchSize)}kg). <button type="button" class="btn" style="font-size:11px;padding:3px 8px;margin-left:6px" onclick="normalizeBomBatch('${bomSelectedProduct}')">Đặt cỡ mẻ = ${fmt(bomTotalQty)}kg</button></td></tr>`:''}`;
   const bThVer=showV.map((v,i)=>`<th title="${esc(v.label)}" style="width:84px;text-align:center;padding:5px 2px;font-size:11px;background:${BP[i%4][1]};color:#000">${esc(vShort(v))}${/CHUẨN/.test(v.label||'')?'':`<div style="font-weight:400;font-size:9px">${dd(v.date)}</div>`}<div style="margin-top:2px"><button type="button" title="Dùng bản này làm hiện hành" onclick="restoreBomVersion('${v.id}')" style="font-size:11px;padding:0 5px;cursor:pointer;border:1px solid #6a5a8a;border-radius:6px;background:#fff">↩</button> <button type="button" title="Ẩn cột (không xoá bản)" onclick="bomColVers=bomColVers.filter(x=>x!=='${v.id}'); render();" style="font-size:11px;padding:0 5px;cursor:pointer;border:1px solid #888;border-radius:6px;background:#fff">✕</button></div></th>`).join('');
@@ -5749,7 +5749,7 @@ loadState();
 <script id="sx-sync">
 /* ===== Kho chung SX (noibobaocao4) — đồng bộ điện thoại ===== */
 (function(){
-  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-35';
+  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-36';
   var PHONE=!!window.__SX_LOADER_KEY, remoteAt=0, busy=false, pushT=null, st='';
   function badge(t,c){ try{ var el=document.getElementById('sxCloud'); if(!el){ var b=document.getElementById('fileDirtyBadge'); if(!b) return; el=document.createElement('span'); el.id='sxCloud'; el.style.cssText='margin-left:8px;font-weight:700;'; b.parentNode.insertBefore(el,b.nextSibling); if(PHONE) b.style.display='none'; } el.textContent=t; el.style.color=c||'#4B7A51'; }catch(e){} }
   function q(a){ return URL_+'?k='+encodeURIComponent(KEY_)+'&a='+a+'&_='+Date.now(); }
