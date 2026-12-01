@@ -1236,6 +1236,8 @@ function updateBom339PhanB1DecOnce(){
   const batch = Number(state.bomBatchSize && state.bomBatchSize[prod.id]) || 1;
   /* Giữ nguyên các lô 339 đã có: lưu định mức CŨ vào từng lô (bomSnapshot) để so chuẩn/tham chiếu, và đánh dấu custom để sửa lô không tính lại theo định mức mới. Dòng NVL thực tế của lô (nvlTx) không đụng tới. */
   const oldSnap = lines.map(l=>({materialId:l.materialId, qty:l.qty}));
+  if(!state.bomVersions) state.bomVersions = [];
+  state.bomVersions.push({id: uid(), productId: prod.id, label:'Định mức CŨ (trước khi sửa phần B ngày 01/12/2026) — giữ nguyên để tham chiếu', date: date0, batch: batch, lines: oldSnap.map(x=>({...x}))});
   (state.orders||[]).filter(o=>o.productId===prod.id).forEach(o=>{
     if(!o.bomSnapshot){ o.bomSnapshot = {lines: oldSnap.map(x=>({...x})), batch: batch, savedOn: date0}; }
     o.custom = true;
@@ -3378,6 +3380,12 @@ function renderDinhMuc(){
         <thead><tr><th style="width:130px">Ngày</th><th style="width:150px">Nguyên vật liệu</th><th>Thay đổi</th></tr></thead>
         <tbody>${historyRows || `<tr class="empty-row"><td colspan="3">Chưa có thay đổi nào được ghi nhận cho sản phẩm này.</td></tr>`}</tbody>
       </table>` : '';
+  const bomVerHtml = bomSelectedProduct ? (state.bomVersions||[]).filter(v=>v.productId===bomSelectedProduct).map(v=>`
+      <p class="subhead" style="margin-top:16px">${esc(v.label)} — lưu ${v.date.split('-').reverse().join('/')}, cỡ mẻ ${fmt(v.batch)} kg</p>
+      <table class="tbl-bom" style="width:auto;min-width:300px;max-width:420px">
+        <thead><tr><th>Nguyên vật liệu</th><th style="text-align:right">kg / mẻ gốc</th></tr></thead>
+        <tbody>${v.lines.map(l=>`<tr><td>${esc(materialName(l.materialId))}</td><td class="num">${fmt(l.qty*v.batch)}</td></tr>`).join('')}</tbody>
+      </table>`).join('') : '';
 
   return `
   <div class="panel">
@@ -3403,6 +3411,7 @@ function renderDinhMuc(){
         <button type="submit" class="btn">+ Thêm dòng định mức</button>
       </form>` : `<p class="section-note">Hãy thêm nguyên vật liệu trước khi khai báo định mức.</p>`}
       ${bomHistoryHtml}
+      ${bomVerHtml}
       ` : `<p class="section-note">Hãy thêm ít nhất một sản phẩm để khai báo định mức.</p>`}
     </div>
   </div>`;
@@ -5487,7 +5496,7 @@ loadState();
 <script id="sx-sync">
 /* ===== Kho chung SX (noibobaocao4) — đồng bộ điện thoại ===== */
 (function(){
-  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-2';
+  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-3';
   var PHONE=!!window.__SX_LOADER_KEY, remoteAt=0, busy=false, pushT=null, st='';
   function badge(t,c){ try{ var el=document.getElementById('sxCloud'); if(!el){ var b=document.getElementById('fileDirtyBadge'); if(!b) return; el=document.createElement('span'); el.id='sxCloud'; el.style.cssText='margin-left:8px;font-weight:700;'; b.parentNode.insertBefore(el,b.nextSibling); if(PHONE) b.style.display='none'; } el.textContent=t; el.style.color=c||'#4B7A51'; }catch(e){} }
   function q(a){ return URL_+'?k='+encodeURIComponent(KEY_)+'&a='+a+'&_='+Date.now(); }
