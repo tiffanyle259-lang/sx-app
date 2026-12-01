@@ -2601,6 +2601,18 @@ function renderLotAdditions(order){
   if(!gl.length && locked) return '';
   return `${draftHtml}<div style="margin-top:12px"><div style="font-weight:700">Các lần cho thêm trong đợt (${gl.length})</div>${hist||'<div class="section-note">Chưa có lần cho thêm nào. Lần 1 = bảng cân ở trên.</div>'}${totalTbl}</div>`;
 }
+function lotRefQty(order,mid){ /* kg của NVL tham chiếu trong bản CHUẨN gốc (bomVersions) quy theo số kg lô */
+  const vs=(state.bomVersions||[]).filter(v=>v.productId===order.productId && /CHUẨN/.test(v.label||'')); const v=vs[vs.length-1]; if(!v) return null;
+  const l=(v.lines||[]).find(x=>x.materialId===mid); if(!l) return null; const b=Number(v.batch||0)||1; return Math.round(Number(l.qty)*Number(order.qty||0)/b*10)/10; }
+function lotSetSub(oid,mid,ref){ const o=state.orders.find(x=>x.id===oid); if(!o||isOrderLocked(oid)) return; o.subs=o.subs||{}; if(ref) o.subs[mid]=ref; else delete o.subs[mid]; saveState(); render(); }
+function lotSubHtml(order,mid){
+  const ref=(order.subs||{})[mid]; const locked=isOrderLocked(order.id);
+  if(locked && !ref) return '';
+  const q=ref?lotRefQty(order,ref):null;
+  const note=ref?`<div style="font-size:11px;text-align:center;margin-top:4px;color:#8a5200;font-weight:700">thay ${esc(materialName(ref))}${q!==null?' (chuẩn '+fmt(q)+')':''}</div>`:'';
+  if(locked) return note;
+  const opts=sortedMaterials().filter(m=>m.id!==mid).map(m=>`<option value="${m.id}" ${m.id===ref?'selected':''}>${esc(m.name)}</option>`).join('');
+  return note+`<select style="display:block;margin:4px auto 0;font-size:11px;max-width:96px" onchange="lotSetSub('${order.id}','${mid}',this.value)" title="Chọn NVL chuẩn mà NVL này đang dùng thay thế"><option value="">${ref?'bỏ thay':'thay cho…'}</option>${opts}</select>`; }
 function renderOrderDetailRow(order, colspan){
   const pend=orderPending(order), wmap=order.weighed||{};
   const wcell=t=>pend?`<td style="text-align:center"><input type="checkbox" style="width:20px;height:20px;cursor:pointer" ${wmap[t.id]?'checked':''} onchange="toggleWeighed('${order.id}','${t.id}',this.checked)" title="Tick khi đã cân xong NVL này"></td>`:'';
@@ -2660,7 +2672,7 @@ function renderOrderDetailRow(order, colspan){
     const cost = Number(t.qty||0) * price;
     totalCost += cost;
     return `<tr style="${pend&&wmap[t.id]?'background:#E8F3D6':(isDev(t)?'background:#FFF3D6':'')}">${wcell(t)}
-      ${true?`<td style="padding:7px 8px 11px"><span style="display:block;padding:7px 8px;border-radius:12px;background:linear-gradient(180deg,#DDF7F0,#92DCCB);border:1px solid #6FC7B4;box-shadow:0 4px 0 #4FA896,0 7px 10px rgba(20,90,80,.22);font-size:${big}px;font-weight:900;color:#000;text-align:center;letter-spacing:.3px">${esc(materialName(t.materialId))}</span>${isExtra?'<div style="font-size:10px;color:var(--muted);text-align:center;margin-top:4px">(phát sinh thêm)</div>':''}${estimatedBadge(t)}</td>`:`<td>${esc(materialName(t.materialId))}${isExtra?' <span style="font-size:10px;color:var(--muted)">(phát sinh thêm)</span>':''}${estimatedBadge(t)}</td>`}
+      ${true?`<td style="padding:7px 8px 11px"><span style="display:block;padding:7px 8px;border-radius:12px;background:linear-gradient(180deg,#DDF7F0,#92DCCB);border:1px solid #6FC7B4;box-shadow:0 4px 0 #4FA896,0 7px 10px rgba(20,90,80,.22);font-size:${big}px;font-weight:900;color:#000;text-align:center;letter-spacing:.3px">${esc(materialName(t.materialId))}</span>${isExtra?'<div style="font-size:10px;color:var(--muted);text-align:center;margin-top:4px">(phát sinh thêm)</div>':''}${estimatedBadge(t)}${lotSubHtml(order,t.materialId)}</td>`:`<td>${esc(materialName(t.materialId))}${isExtra?' <span style="font-size:10px;color:var(--muted)">(phát sinh thêm)</span>':''}${estimatedBadge(t)}</td>`}
       ${true?`<td class="num" style="padding:7px 8px 11px;white-space:nowrap" title="Khối lượng cần cân (làm tròn 0,1 kg; số thật ${fmt(t.qty)})"><span style="display:block;padding:7px 12px;border-radius:12px;background:linear-gradient(180deg,#E0EEFF,#9DC5F6);border:1px solid #7AA9E6;box-shadow:0 4px 0 #5B88C4,0 7px 10px rgba(30,60,120,.22);font-size:${big}px;font-weight:900;color:#000;letter-spacing:.3px;text-align:center">${fmt(Math.round(Number(t.qty||0)*10)/10)} ${esc(materialUnit(t.materialId))}</span>${devHtml(t)}</td>`:`<td class="num">${fmt(t.qty)} ${esc(materialUnit(t.materialId))}${devHtml(t)}</td>`}
       ${xCells(t.materialId)}
       <td class="num">${fmt(price)}</td>
@@ -5755,7 +5767,7 @@ loadState();
 <script id="sx-sync">
 /* ===== Kho chung SX (noibobaocao4) — đồng bộ điện thoại ===== */
 (function(){
-  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-42';
+  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-43';
   var PHONE=!!window.__SX_LOADER_KEY, remoteAt=0, busy=false, pushT=null, st='';
   function badge(t,c){ try{ var el=document.getElementById('sxCloud'); if(!el){ var b=document.getElementById('fileDirtyBadge'); if(!b) return; el=document.createElement('span'); el.id='sxCloud'; el.style.cssText='margin-left:8px;font-weight:700;'; b.parentNode.insertBefore(el,b.nextSibling); if(PHONE) b.style.display='none'; } el.textContent=t; el.style.color=c||'#4B7A51'; }catch(e){} }
   function q(a){ return URL_+'?k='+encodeURIComponent(KEY_)+'&a='+a+'&_='+Date.now(); }
