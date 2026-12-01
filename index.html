@@ -1218,6 +1218,7 @@ function updateBom339PhanB1DecOnce(){
   if(state._bom339B_1Dec) return false;
   const prod = (state.products||[]).find(p=>String(p.name).trim()==='339');
   if(!prod || !state.bom || !state.bom[prod.id] || !state.bom[prod.id].length) return false; /* chưa có 339 -> thử lại lần mở sau */
+  const date0 = todayStr();
   const norm = n=>String(n||'').trim().toUpperCase();
   const findMat = names=>state.materials.find(m=>names.indexOf(norm(m.name))>=0);
   const target = [ /* [tên NVL trong app (các tên có thể), kg] */
@@ -1233,7 +1234,13 @@ function updateBom339PhanB1DecOnce(){
   const A_NAMES = ['D3','M5','M4','M3','A','TO','D2','T','MEK'];
   const lines = state.bom[prod.id];
   const batch = Number(state.bomBatchSize && state.bomBatchSize[prod.id]) || 1;
-  const date = todayStr();
+  /* Giữ nguyên các lô 339 đã có: lưu định mức CŨ vào từng lô (bomSnapshot) để so chuẩn/tham chiếu, và đánh dấu custom để sửa lô không tính lại theo định mức mới. Dòng NVL thực tế của lô (nvlTx) không đụng tới. */
+  const oldSnap = lines.map(l=>({materialId:l.materialId, qty:l.qty}));
+  (state.orders||[]).filter(o=>o.productId===prod.id).forEach(o=>{
+    if(!o.bomSnapshot){ o.bomSnapshot = {lines: oldSnap.map(x=>({...x})), batch: batch, savedOn: date0}; }
+    o.custom = true;
+  });
+  const date = date0;
   const keepIds = new Set(resolved.map(([m])=>m.id));
   /* kg hiện tại từng dòng */
   const kgOf = {}; lines.forEach(l=>{ kgOf[l.materialId] = l.qty*batch; });
@@ -2443,7 +2450,7 @@ function renderOrderDetailRow(order, colspan){
   const pend=orderPending(order), wmap=order.weighed||{};
   const wcell=t=>pend?`<td style="text-align:center"><input type="checkbox" style="width:20px;height:20px;cursor:pointer" ${wmap[t.id]?'checked':''} onchange="toggleWeighed('${order.id}','${t.id}',this.checked)" title="Tick khi đã cân xong NVL này"></td>`:'';
   const lines = state.nvlTx.filter(t=>t.orderId===order.id && t.type==='out');
-  const stdMap={}; (state.bom[order.productId]||[]).forEach(l=>{ stdMap[l.materialId]=l.qty*Number(order.qty||0); });
+  const stdMap={}; ((order.bomSnapshot&&order.bomSnapshot.lines)||state.bom[order.productId]||[]).forEach(l=>{ stdMap[l.materialId]=l.qty*Number(order.qty||0); });
   const isDev=t=>{ if(t.source!=='production') return false; const sd=stdMap[t.materialId]; return sd===undefined || Math.abs(Number(t.qty||0)-sd)>0.05; };
   const devHtml=t=>{ if(t.source!=='production') return ''; const sd=stdMap[t.materialId]; const dv=isDev(t); if(!dv && !t.reason) return '';
     const df=sd===undefined?null:Number(t.qty||0)-sd;
@@ -5480,7 +5487,7 @@ loadState();
 <script id="sx-sync">
 /* ===== Kho chung SX (noibobaocao4) — đồng bộ điện thoại ===== */
 (function(){
-  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-1';
+  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-2';
   var PHONE=!!window.__SX_LOADER_KEY, remoteAt=0, busy=false, pushT=null, st='';
   function badge(t,c){ try{ var el=document.getElementById('sxCloud'); if(!el){ var b=document.getElementById('fileDirtyBadge'); if(!b) return; el=document.createElement('span'); el.id='sxCloud'; el.style.cssText='margin-left:8px;font-weight:700;'; b.parentNode.insertBefore(el,b.nextSibling); if(PHONE) b.style.display='none'; } el.textContent=t; el.style.color=c||'#4B7A51'; }catch(e){} }
   function q(a){ return URL_+'?k='+encodeURIComponent(KEY_)+'&a='+a+'&_='+Date.now(); }
