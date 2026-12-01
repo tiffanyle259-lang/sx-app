@@ -2559,18 +2559,7 @@ function renderLotAdditions(order){
   let addCost=0;
   const hist=gl.map(g=>{ const h=g[0]; g.forEach(x=>{ const m=state.materials.find(mm=>mm.id===x.materialId); addCost+=Number(x.qty||0)*(m?(computeAvgPrice(m,x.date).value||0):0); });
     return `<div style="padding:4px 0;border-bottom:1px dashed #d8ccb0"><b>Lần ${h.addNo}</b> · ${esc(String(h.date||'').split('-').reverse().slice(0,2).join('/'))}${hhmm(h.at)} · ${esc(h.note||'')}: ${g.map(x=>esc(materialName(x.materialId))+' '+fmt(x.qty)).join(', ')} ${locked?'':`<button class="btn-del" title="Xoá lần này" onclick="lotDeleteAdd('${oid}','${h.addId}')">✕</button>`}</div>`; }).join('');
-  let totalTbl='';
-  { const std=lotStd(order), have=lotHave(oid);
-    const base={}; state.nvlTx.filter(t=>t.orderId===oid&&t.type==='out'&&t.source!=='lot_add').forEach(t=>{ base[t.materialId]=(base[t.materialId]||0)+Number(t.qty||0); });
-    const cols=gl.map(g=>{ const m={}; g.forEach(x=>{ m[x.materialId]=(m[x.materialId]||0)+Number(x.qty||0); }); const h=g[0]; return {no:h.addNo, lab:'Lần '+h.addNo, sub:String(h.date||'').split('-').reverse().slice(0,2).join('/')+(h.note?' · '+h.note:''), m}; });
-    const ids=Object.keys(std); Object.keys(have).forEach(m=>{ if(ids.indexOf(m)<0) ids.push(m); });
-    if(ids.length){
-      const th='style="padding:3px 6px;font-size:11px"';
-      const colHead=cols.map(c=>`<th ${th}>${esc(c.lab)}<div style="font-weight:400;font-size:9px;line-height:1.2;white-space:normal">${esc(c.sub)}</div></th>`).join('');
-      const rows=ids.map(mid=>{ const h=have[mid]||0, c=std[mid]||0, df=Math.round((c-h)*100)/100; const txt=Math.abs(df)<0.005?'':(df>0?'thiếu '+fmt(df):'dư '+fmt(-df));
-        return `<tr><td style="padding:2px 6px">${esc(materialName(mid))}</td><td class="num" style="padding:2px 6px">${base[mid]?fmt(base[mid]):'–'}</td>${cols.map(cc=>`<td class="num" style="padding:2px 6px">${cc.m[mid]?fmt(cc.m[mid]):'–'}</td>`).join('')}<td class="num" style="padding:2px 6px;font-weight:700">${h?fmt(h):'–'}</td><td class="num" style="padding:2px 6px">${std[mid]!==undefined?fmt(c):'–'}</td><td class="num" style="padding:2px 6px;${df>0.005?'color:#B9601E;font-weight:700':'color:var(--muted)'}">${txt}</td></tr>`; }).join('');
-      totalTbl=`<table class="tbl-bom" style="width:100%;table-layout:fixed;font-size:11px;margin-top:8px"><thead><tr><th style="padding:3px 6px;font-size:11px;width:12%">NVL</th><th ${th}>Lần 1 (cân)</th>${colHead}<th ${th}>Tổng</th><th ${th}>Chuẩn mới</th><th ${th}>Chênh</th></tr></thead><tbody>${rows}</tbody></table><div class="section-note" style="margin:4px 0 0">Chuẩn mới = công thức hiện hành, 1 mẻ ${fmt((state.bomBatchSize||{})[order.productId]||order.qty)} kg. Dư = đã cho vào mẻ, không trừ lại. Tiền NVL các lần thêm: ${fmt(Math.round(addCost))} đ (đã tính vào giá vốn).</div>`;
-    } }
+  const totalTbl=`<div class="section-note" style="margin:4px 0 0">Chuẩn mới = công thức hiện hành, 1 mẻ ${fmt((state.bomBatchSize||{})[order.productId]||order.qty)} kg. Thiếu/Dư so với chuẩn mới; dư = đã cho vào mẻ, không trừ lại. Tiền NVL các lần thêm: ${fmt(Math.round(addCost))} đ (đã tính vào giá vốn).</div>`;
   const draftHtml = locked?'':`<div style="margin-top:10px;padding:8px 10px;background:#EEF6EA;border-radius:10px">
       <b style="font-size:13px">＋ Cho thêm trong đợt:</b>
       <button type="button" class="btn" style="padding:3px 9px;font-size:12px;margin-left:8px" onclick="lotToStd('${oid}')" title="Tính phần còn thiếu so với công thức chuẩn mới">Đưa về công thức mới</button>
@@ -2590,6 +2579,25 @@ function renderOrderDetailRow(order, colspan){
   const pend=orderPending(order), wmap=order.weighed||{};
   const wcell=t=>pend?`<td style="text-align:center"><input type="checkbox" style="width:20px;height:20px;cursor:pointer" ${wmap[t.id]?'checked':''} onchange="toggleWeighed('${order.id}','${t.id}',this.checked)" title="Tick khi đã cân xong NVL này"></td>`:'';
   const lines = state.nvlTx.filter(t=>t.orderId===order.id && t.type==='out' && t.source!=='lot_add');
+  const XP={l2:['#EBDDFB','#C3A6EE','#A98BDD','#8467BD'],l3:['#FFE3C2','#F7B873','#E39A4C','#BD7A2C'],l4:['#FFD6E0','#F29BB5','#DD7C99','#B85B78'],l5:['#D9F2FF','#8FD3F2','#6DBBE0','#4A97BB'],tot:['#D9F7D0','#8FD98A','#6EC26A','#4E9F4A'],std:['#FFF3B8','#F2D95C','#D9BE3E','#B09A22'],lack:['#FFD0C2','#F29278','#DC7458','#B5543A'],over:['#ECECEC','#C4C4C4','#A8A8A8','#888888']};
+  const xChip=(txt,c,fs)=>`<span style="display:block;padding:5px 4px;border-radius:11px;background:linear-gradient(180deg,${c[0]},${c[1]});border:1px solid ${c[2]};box-shadow:0 3px 0 ${c[3]},0 5px 8px rgba(0,0,0,.18);font-size:${fs||14}px;font-weight:900;color:#000;text-align:center;white-space:nowrap">${txt}</span>`;
+  const lotGroups={}; state.nvlTx.filter(t=>t.orderId===order.id&&t.type==='out'&&t.source==='lot_add').forEach(t=>{ (lotGroups[t.addId]=lotGroups[t.addId]||[]).push(t); });
+  const xCols=Object.values(lotGroups).sort((a,b)=>(a[0].addNo||0)-(b[0].addNo||0)).map((g,i)=>{ const h=g[0], m={}; g.forEach(x=>{ m[x.materialId]=(m[x.materialId]||0)+Number(x.qty||0); });
+    const note=String(h.note||''); let lab; let mm;
+    if(/^Đưa về công thức chuẩn/i.test(note)) lab='VỀ CHUẨN';
+    else if((mm=note.match(/(\d+(?:[.,]\d+)?)%\s*(phần B|phần A|cả lô)/i))) lab='+'+mm[1]+'% '+(/B/.test(mm[2])?'B':/A/.test(mm[2])?'A':'LÔ');
+    else if(note && !/^Cho thêm trong đợt$/i.test(note)) lab=note.split(/\s+/).slice(0,3).join(' ').toUpperCase();
+    else lab='LẦN '+h.addNo;
+    return {lab, note, date:String(h.date||'').split('-').reverse().slice(0,2).join('/'), m, c:[XP.l2,XP.l3,XP.l4,XP.l5][i%4]}; });
+  const xStd=pend?{}:lotStd(order), xHave=lotHave(order.id);
+  const xOn=!pend && (xCols.length>0 || Object.keys(xStd).length>0);
+  const XN=xOn?xCols.length+3:0;
+  const big=xOn?15:19;
+  const xCells=mid=>{ if(!xOn) return ''; const h=xHave[mid]||0, c=xStd[mid], df=c===undefined?null:Math.round((c-h)*100)/100;
+    return xCols.map(cc=>`<td class="num" style="padding:7px 4px 11px">${cc.m[mid]?xChip(fmt(cc.m[mid]),cc.c):'–'}</td>`).join('')
+      +`<td class="num" style="padding:7px 4px 11px">${h?xChip(fmt(h),XP.tot):'–'}</td>`
+      +`<td class="num" style="padding:7px 4px 11px">${c!==undefined?xChip(fmt(c),XP.std):'–'}</td>`
+      +`<td class="num" style="padding:7px 4px 11px">${df===null||Math.abs(df)<0.005?'':(df>0?xChip('thiếu '+fmt(df),XP.lack,12):xChip('dư '+fmt(-df),XP.over,12))}</td>`; };
   const stdMap={}; ((order.bomSnapshot&&order.bomSnapshot.lines)||state.bom[order.productId]||[]).forEach(l=>{ stdMap[l.materialId]=l.qty*Number(order.qty||0); });
   const isDev=t=>{ if(t.source!=='production') return false; const sd=stdMap[t.materialId]; return sd===undefined || Math.abs(Number(t.qty||0)-sd)>0.05; };
   const devHtml=t=>{ if(t.source!=='production') return ''; const sd=stdMap[t.materialId]; const dv=isDev(t); if(!dv && !t.reason) return '';
@@ -2615,6 +2623,7 @@ function renderOrderDetailRow(order, colspan){
       return `<tr>${pend?'<td></td>':''}
         <td>${isExtra?esc(materialName(t.materialId))+' <span style="font-size:10px;color:var(--muted)">(phát sinh thêm)</span>':`<select id="orderDetailMatEdit_${t.id}" style="width:100%">${state.materials.filter(m=>m.id===t.materialId||!lines.some(x=>x.materialId===m.id)).map(m=>`<option value="${m.id}" ${m.id===t.materialId?'selected':''}>${esc(m.name)}</option>`).join('')}</select>`}<input id="orderDetailReasonEdit_${t.id}" type="text" value="${esc(t.reason||'')}" placeholder="Lý do (VD: thay D2 bằng M2)" style="width:100%;margin-top:4px;font-size:12px"></td>
         <td class="num"><input id="orderDetailQtyEdit_${t.id}" type="text" value="${fmt(t.qty)}" style="width:90px;text-align:right"></td>
+        ${xCells(t.materialId)}
         <td class="num">${fmt(price)}</td>
         <td class="num">${fmt(t.qty*price)}</td>
         ${stockCellHtml(stock, t.qty, materialUnit(t.materialId))}
@@ -2624,14 +2633,17 @@ function renderOrderDetailRow(order, colspan){
     const cost = Number(t.qty||0) * price;
     totalCost += cost;
     return `<tr style="${pend&&wmap[t.id]?'background:#E8F3D6':(isDev(t)?'background:#FFF3D6':'')}">${wcell(t)}
-      ${true?`<td style="padding:7px 8px 11px"><span style="display:block;padding:7px 8px;border-radius:12px;background:linear-gradient(180deg,#DDF7F0,#92DCCB);border:1px solid #6FC7B4;box-shadow:0 4px 0 #4FA896,0 7px 10px rgba(20,90,80,.22);font-size:19px;font-weight:900;color:#000;text-align:center;letter-spacing:.3px">${esc(materialName(t.materialId))}</span>${isExtra?'<div style="font-size:10px;color:var(--muted);text-align:center;margin-top:4px">(phát sinh thêm)</div>':''}${estimatedBadge(t)}</td>`:`<td>${esc(materialName(t.materialId))}${isExtra?' <span style="font-size:10px;color:var(--muted)">(phát sinh thêm)</span>':''}${estimatedBadge(t)}</td>`}
-      ${true?`<td class="num" style="padding:7px 8px 11px;white-space:nowrap" title="Khối lượng cần cân (làm tròn 0,1 kg; số thật ${fmt(t.qty)})"><span style="display:block;padding:7px 12px;border-radius:12px;background:linear-gradient(180deg,#E0EEFF,#9DC5F6);border:1px solid #7AA9E6;box-shadow:0 4px 0 #5B88C4,0 7px 10px rgba(30,60,120,.22);font-size:19px;font-weight:900;color:#000;letter-spacing:.3px;text-align:center">${fmt(Math.round(Number(t.qty||0)*10)/10)} ${esc(materialUnit(t.materialId))}</span>${devHtml(t)}</td>`:`<td class="num">${fmt(t.qty)} ${esc(materialUnit(t.materialId))}${devHtml(t)}</td>`}
+      ${true?`<td style="padding:7px 8px 11px"><span style="display:block;padding:7px 8px;border-radius:12px;background:linear-gradient(180deg,#DDF7F0,#92DCCB);border:1px solid #6FC7B4;box-shadow:0 4px 0 #4FA896,0 7px 10px rgba(20,90,80,.22);font-size:${big}px;font-weight:900;color:#000;text-align:center;letter-spacing:.3px">${esc(materialName(t.materialId))}</span>${isExtra?'<div style="font-size:10px;color:var(--muted);text-align:center;margin-top:4px">(phát sinh thêm)</div>':''}${estimatedBadge(t)}</td>`:`<td>${esc(materialName(t.materialId))}${isExtra?' <span style="font-size:10px;color:var(--muted)">(phát sinh thêm)</span>':''}${estimatedBadge(t)}</td>`}
+      ${true?`<td class="num" style="padding:7px 8px 11px;white-space:nowrap" title="Khối lượng cần cân (làm tròn 0,1 kg; số thật ${fmt(t.qty)})"><span style="display:block;padding:7px 12px;border-radius:12px;background:linear-gradient(180deg,#E0EEFF,#9DC5F6);border:1px solid #7AA9E6;box-shadow:0 4px 0 #5B88C4,0 7px 10px rgba(30,60,120,.22);font-size:${big}px;font-weight:900;color:#000;letter-spacing:.3px;text-align:center">${fmt(Math.round(Number(t.qty||0)*10)/10)} ${esc(materialUnit(t.materialId))}</span>${devHtml(t)}</td>`:`<td class="num">${fmt(t.qty)} ${esc(materialUnit(t.materialId))}${devHtml(t)}</td>`}
+      ${xCells(t.materialId)}
       <td class="num">${fmt(price)}</td>
       <td class="num">${fmt(cost)}</td>
       ${stockCellHtml(stock, t.qty, materialUnit(t.materialId))}
       <td class="num row-actions">${isOrderLocked(order.id)?'':`<button class="btn-edit" onclick="editing.orderDetailTx={kind:'nvl',id:'${t.id}'}; render();" title="Sửa NVL / số lượng / lý do cho lô này">✎</button><button class="btn-del" onclick="deleteOrderDetailTx('nvl','${t.id}')" title="Bỏ NVL này khỏi lô">✕</button>`}</td>
     </tr>`;
   }).join('');
+  const xMids=[]; if(xOn){ Object.keys(xStd).concat(...xCols.map(c=>Object.keys(c.m))).forEach(m=>{ if(xMids.indexOf(m)<0 && !lines.some(x=>x.materialId===m)) xMids.push(m); }); }
+  const xRowsHtml=xMids.map(mid=>`<tr><td style="padding:7px 8px 11px"><span style="display:block;padding:7px 8px;border-radius:12px;background:linear-gradient(180deg,#DDF7F0,#92DCCB);border:1px solid #6FC7B4;box-shadow:0 4px 0 #4FA896,0 7px 10px rgba(20,90,80,.22);font-size:${big}px;font-weight:900;color:#000;text-align:center">${esc(materialName(mid))}</span></td><td class="num" style="color:var(--muted)">–</td>${xCells(mid)}<td colspan="5" style="font-size:11px;color:var(--muted)">${xCols.some(c=>c.m[mid])?'thêm ngoài lần cân':'chuẩn mới có, chưa cân'}</td></tr>`).join('');
   const ingredientRowsHtml = ingredientLines.map(t=>{
     const price = currentPrice(t.productId, t.date);
     const stock = openingStock(productTxForCheck, 'productId', t.productId, asOfExclusive);
@@ -2639,6 +2651,7 @@ function renderOrderDetailRow(order, colspan){
       return `<tr>${pend?'<td></td>':''}
         <td>${esc(productName(t.productId))} <span style="font-size:10px;color:var(--muted)">(SP tái chế)</span></td>
         <td class="num"><input id="orderDetailQtyEdit_${t.id}" type="text" value="${fmt(t.qty)}" style="width:90px;text-align:right"></td>
+        ${XN?`<td colspan="${XN}"></td>`:''}
         <td class="num">${fmt(price)}</td>
         <td class="num">${fmt(t.qty*price)}</td>
         ${stockCellHtml(stock, t.qty, productUnit(t.productId))}
@@ -2650,6 +2663,7 @@ function renderOrderDetailRow(order, colspan){
     return `<tr>${pend?'<td></td>':''}
       <td>${esc(productName(t.productId))} <span style="font-size:10px;color:var(--muted)">(SP tái chế)</span></td>
       <td class="num">${fmt(t.qty)} ${esc(productUnit(t.productId))}</td>
+        ${XN?`<td colspan="${XN}"></td>`:''}
       <td class="num">${fmt(price)}</td>
       <td class="num">${fmt(cost)}</td>
       ${stockCellHtml(stock, t.qty, productUnit(t.productId))}
@@ -2657,7 +2671,7 @@ function renderOrderDetailRow(order, colspan){
     </tr>`;
   }).join('');
   const missStd=Object.keys(stdMap).filter(mid=>!lines.some(x=>x.materialId===mid));
-  const addHtml = isOrderLocked(order.id)?'':`<tr><td colspan="${pend?8:7}" style="background:#EEF6EA;padding:10px 12px">
+  const addHtml = isOrderLocked(order.id)?'':`<tr><td colspan="${(pend?8:7)+XN}" style="background:#EEF6EA;padding:10px 12px">
       ${missStd.length?`<div style="font-size:12px;margin-bottom:8px;color:#8a5200">Chuẩn có, lô này đang bỏ: ${missStd.map(mid=>`<button type="button" class="btn" style="padding:3px 9px;font-size:12px;margin:2px" onclick="addOrderNvlLine('${order.id}','${mid}',${Math.round(stdMap[mid]*1000)/1000})">＋ ${esc(materialName(mid))} ${fmt(Math.round(stdMap[mid]*10)/10)} kg</button>`).join('')}</div>`:''}
       <b style="font-size:13px">＋ Thêm / thay NVL cho lô này:</b>
       <select id="ordAddMat_${order.id}" style="margin:0 6px">${state.materials.filter(m=>!lines.some(x=>x.materialId===m.id)).map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select>
@@ -2666,14 +2680,14 @@ function renderOrderDetailRow(order, colspan){
       <button type="button" class="btn go" onclick="addOrderNvlLine('${order.id}')">Thêm vào lô</button>
       <div style="font-size:11px;color:var(--muted);margin-top:4px">Chỉ áp dụng cho lô này (ngày ${esc(order.date||'')}). Công thức chuẩn không đổi. Để thay NVL: bấm ✎ ở dòng cũ chọn NVL khác, hoặc ✕ bỏ rồi thêm NVL mới.</div>
     </td></tr>`;
-  const bodyHtml = ((rowsHtml+ingredientRowsHtml) ? rowsHtml+ingredientRowsHtml+addHtml : addHtml) || `<tr class="empty-row"><td colspan="${pend?8:7}">Sản phẩm này chưa có định mức khi tạo lệnh — không có NVL nào bị trừ.</td></tr>`;
+  const bodyHtml = ((rowsHtml+xRowsHtml+ingredientRowsHtml) ? rowsHtml+xRowsHtml+ingredientRowsHtml+addHtml : addHtml) || `<tr class="empty-row"><td colspan="${(pend?8:7)+XN}">Sản phẩm này chưa có định mức khi tạo lệnh — không có NVL nào bị trừ.</td></tr>`;
   return `<tr>
     <td colspan="${colspan}" style="background:#FAF7EF;padding:12px 16px">
       <div style="font-weight:600;margin-bottom:6px">Chi tiết NVL/SP đã xuất cho lệnh này (SX ${fmt(order.qty)} ${esc(productUnit(order.productId))} ${esc(productName(order.productId))}):</div>
-      <table class="tbl-bom" style="width:100%;max-width:960px;table-layout:fixed">
-        <thead><tr>${pend?'<th style="width:60px;text-align:center">Đã cân</th>':''}<th style="width:150px;text-align:left">Nguyên vật liệu / Sản phẩm</th><th style="text-align:right;width:190px">${pend?'CẦN CÂN (kg)':'Số lượng xuất'}</th><th style="text-align:right;width:95px">Đơn giá BQ</th><th style="text-align:right;width:175px">Thành tiền</th><th style="text-align:right;width:100px;background:#8a9a8f">Tồn (còn lại)</th><th style="text-align:center;width:70px;background:#8a9a8f">Trạng thái</th><th style="width:56px"></th></tr></thead>
+      <table class="tbl-bom" style="width:100%;max-width:${xOn?'1200px':'960px'};table-layout:fixed">
+        <thead><tr>${pend?'<th style="width:60px;text-align:center">Đã cân</th>':''}<th style="width:${xOn?84:150}px;text-align:left;${xOn?'padding:6px 4px;font-size:12px':''}">${xOn?'NVL':'Nguyên vật liệu / Sản phẩm'}</th><th style="text-align:right;width:${xOn?118:190}px">${pend?'CẦN CÂN (kg)':(xOn?'CÂN T'+Number(String(order.date||'').split('-')[1]||''):'Số lượng xuất')}</th>${xOn?xCols.map(cc=>`<th title="${esc(cc.note)}" style="width:86px;text-align:center;padding:5px 3px;font-size:11px;background:${cc.c[1]};color:#000">${esc(cc.lab)}<div style="font-weight:400;font-size:9px">${esc(cc.date)}</div></th>`).join('')+`<th style="width:86px;text-align:center;padding:5px 3px;font-size:11px;background:${XP.tot[1]};color:#000">TỔNG ĐÃ DÙNG</th><th style="width:86px;text-align:center;padding:5px 3px;font-size:11px;background:${XP.std[1]};color:#000">CHUẨN MỚI</th><th style="width:92px;text-align:center;padding:5px 3px;font-size:11px;background:${XP.lack[1]};color:#000">THIẾU / DƯ</th>`:''}<th style="text-align:right;width:${xOn?84:95}px">Đơn giá BQ</th><th style="text-align:right;width:${xOn?112:175}px">Thành tiền</th><th style="text-align:right;width:${xOn?80:100}px;background:#8a9a8f">Tồn (còn lại)</th><th style="text-align:center;width:${xOn?64:70}px;background:#8a9a8f">Trạng thái</th><th style="width:56px"></th></tr></thead>
         <tbody>${bodyHtml}</tbody>
-        ${(lines.length||ingredientLines.length)?`<tr><td colspan="${pend?4:3}" style="text-align:right;font-weight:800;font-size:15px">Tổng giá trị NVL/SP:</td><td class="num" style="padding:8px 8px 12px;white-space:nowrap"><span style="display:block;padding:7px 10px;border-radius:12px;background:linear-gradient(180deg,#FFD9A0,#F2A24A);border:1px solid #D88A2E;box-shadow:0 4px 0 #B96F1A,0 7px 10px rgba(90,45,0,.22);font-size:18px;font-weight:900;color:#000;text-align:center">${fmt(totalCost)}</span></td><td></td><td></td><td></td></tr>`:''}
+        ${(lines.length||ingredientLines.length)?`<tr><td colspan="${(pend?4:3)+XN}" style="text-align:right;font-weight:800;font-size:15px">Tổng giá trị NVL/SP:</td><td class="num" style="padding:8px 8px 12px;white-space:nowrap"><span style="display:block;padding:7px 10px;border-radius:12px;background:linear-gradient(180deg,#FFD9A0,#F2A24A);border:1px solid #D88A2E;box-shadow:0 4px 0 #B96F1A,0 7px 10px rgba(90,45,0,.22);font-size:18px;font-weight:900;color:#000;text-align:center">${fmt(totalCost)}</span></td><td></td><td></td><td></td></tr>`:''}
       </table>
       ${renderLotAdditions(order)}
       ${pend?(function(){ const n=lines.length, d=lines.filter(t=>wmap[t.id]).length, ok=d===n; return `<div style="display:flex;gap:12px;align-items:center;margin-top:10px;flex-wrap:wrap"><b style="color:${ok?'#2e7d32':'#B9601E'}">⚖ Đã cân ${d}/${n} NVL</b><button type="button" class="btn go" ${ok?'':'disabled style="opacity:.45;cursor:not-allowed"'} onclick="markOrderDone('${order.id}')">✅ Xác nhận đã cân xong</button>${ok?'':'<span style="font-size:12px;color:var(--muted)">Tick hết các NVL đã cân mới bấm xác nhận được</span>'}</div>`; })():''}
@@ -5693,7 +5707,7 @@ loadState();
 <script id="sx-sync">
 /* ===== Kho chung SX (noibobaocao4) — đồng bộ điện thoại ===== */
 (function(){
-  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-17';
+  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-18';
   var PHONE=!!window.__SX_LOADER_KEY, remoteAt=0, busy=false, pushT=null, st='';
   function badge(t,c){ try{ var el=document.getElementById('sxCloud'); if(!el){ var b=document.getElementById('fileDirtyBadge'); if(!b) return; el=document.createElement('span'); el.id='sxCloud'; el.style.cssText='margin-left:8px;font-weight:700;'; b.parentNode.insertBefore(el,b.nextSibling); if(PHONE) b.style.display='none'; } el.textContent=t; el.style.color=c||'#4B7A51'; }catch(e){} }
   function q(a){ return URL_+'?k='+encodeURIComponent(KEY_)+'&a='+a+'&_='+Date.now(); }
