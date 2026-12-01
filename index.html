@@ -2501,10 +2501,74 @@ let orderFormBaseTotal = 0;
 let orderExtraLines = [];
 function toggleWeighed(oid,tid,v){ const o=state.orders.find(x=>x.id===oid); if(!o) return; o.weighed=o.weighed||{}; if(v) o.weighed[tid]=true; else delete o.weighed[tid]; saveState(); render(); }
 function toggleOrderDetail(id){ viewingOrderDetail = viewingOrderDetail===id ? null : id; render(); }
+let lotDraft = {};
+const LOT_SOLVENTS = ['D3','M5','M4','M3','M2','A','TO','D2','T','DMF','THF','CYC','BAC','MEK','PMA'];
+function lotBaseLines(oid){ return state.nvlTx.filter(t=>t.orderId===oid && t.type==='out' && t.source!=='lot_add'); }
+function lotDr(oid){ if(!lotDraft[oid]) lotDraft[oid]={pct:50, group:'B', lines:[], why:''}; return lotDraft[oid]; }
+function lotFill(oid){
+  const d=lotDr(oid); const pct=parseVNNumber(document.getElementById('lotPct_'+oid).value); const grp=document.getElementById('lotGrp_'+oid).value;
+  if(!(pct>0)){ alert('Nhập % hợp lệ.'); return; }
+  d.pct=pct; d.group=grp;
+  d.lines = lotBaseLines(oid).filter(t=>{ const sol=LOT_SOLVENTS.indexOf(String(materialName(t.materialId)).trim().toUpperCase())>=0; return grp==='ALL' || (grp==='A'&&sol) || (grp==='B'&&!sol); })
+    .map(t=>({materialId:t.materialId, qty: Math.round(Number(t.qty||0)*pct/100*100)/100}));
+  render();
+}
+function lotSetQty(oid,i,v){ const d=lotDr(oid); const q=parseVNNumber(v); if(d.lines[i] && q>=0) d.lines[i].qty=q; }
+function lotDelLine(oid,i){ lotDr(oid).lines.splice(i,1); render(); }
+function lotAddLine(oid){
+  const d=lotDr(oid); const mid=document.getElementById('lotMat_'+oid).value; const q=parseVNNumber(document.getElementById('lotQty_'+oid).value);
+  if(!mid||!(q>0)){ alert('Chọn NVL và nhập kg.'); return; }
+  const ex=d.lines.find(l=>l.materialId===mid); if(ex) ex.qty=q; else d.lines.push({materialId:mid, qty:q});
+  render();
+}
+function lotSave(oid){
+  const d=lotDr(oid); const why=(document.getElementById('lotWhy_'+oid)||{}).value||'';
+  const lines=d.lines.filter(l=>Number(l.qty)>0);
+  if(!lines.length){ alert('Chưa có NVL nào để ghi.'); return; }
+  if(isOrderLocked(oid)){ alert('Lệnh này đã chốt, không sửa được.'); return; }
+  const used=state.nvlTx.filter(t=>t.orderId===oid&&t.source==='lot_add').map(t=>t.addNo||0);
+  const addNo=(used.length?Math.max(...used):1)+1; const addId=uid(); const at=new Date().toISOString(); const date=todayStr();
+  lines.forEach(l=>state.nvlTx.push({id:uid(), materialId:l.materialId, type:'out', qty:Number(l.qty), date, note:why.trim()||'Cho thêm trong đợt', source:'lot_add', orderId:oid, addId, addNo, at}));
+  delete lotDraft[oid]; saveState(); render();
+}
+function lotDeleteAdd(oid,addId){
+  if(isOrderLocked(oid)){ alert('Lệnh này đã chốt, không sửa được.'); return; }
+  if(!confirm('Xoá lần cho thêm này khỏi lô? Kho sẽ được hoàn lại số NVL của lần này.')) return;
+  state.nvlTx=state.nvlTx.filter(t=>!(t.orderId===oid&&t.addId===addId)); saveState(); render();
+}
+function renderLotAdditions(order){
+  const oid=order.id; const locked=isOrderLocked(oid); const d=lotDr(oid);
+  const base=lotBaseLines(oid); const adds=state.nvlTx.filter(t=>t.orderId===oid&&t.type==='out'&&t.source==='lot_add');
+  const groups={}; adds.forEach(t=>{ (groups[t.addId]=groups[t.addId]||[]).push(t); });
+  const gl=Object.values(groups).sort((a,b)=>(a[0].addNo||0)-(b[0].addNo||0));
+  const hhmm=iso=>{ if(!iso) return ''; const t=new Date(iso); return ' '+String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0'); };
+  let addCost=0;
+  const hist=gl.map(g=>{ const h=g[0]; g.forEach(x=>{ const m=state.materials.find(mm=>mm.id===x.materialId); addCost+=Number(x.qty||0)*(m?(computeAvgPrice(m,x.date).value||0):0); });
+    return `<div style="padding:4px 0;border-bottom:1px dashed #d8ccb0"><b>Lần ${h.addNo}</b> · ${esc(String(h.date||'').split('-').reverse().slice(0,2).join('/'))}${hhmm(h.at)} · ${esc(h.note||'')}: ${g.map(x=>esc(materialName(x.materialId))+' '+fmt(x.qty)).join(', ')} ${locked?'':`<button class="btn-del" title="Xoá lần này" onclick="lotDeleteAdd('${oid}','${h.addId}')">✕</button>`}</div>`; }).join('');
+  let totalTbl='';
+  if(gl.length){
+    const ids=[]; base.forEach(t=>{ if(ids.indexOf(t.materialId)<0) ids.push(t.materialId); }); adds.forEach(t=>{ if(ids.indexOf(t.materialId)<0) ids.push(t.materialId); });
+    const sum=(arr,mid)=>arr.filter(t=>t.materialId===mid).reduce((a,t)=>a+Number(t.qty||0),0);
+    totalTbl=`<table class="tbl-bom" style="width:auto;font-size:12px;margin-top:8px"><thead><tr><th style="padding:4px 8px">NVL</th><th style="padding:4px 8px">Lần 1 (cân)</th><th style="padding:4px 8px">Thêm</th><th style="padding:4px 8px">TỔNG thực tế</th></tr></thead><tbody>${ids.map(mid=>{ const b=sum(base,mid), a=sum(adds,mid); return `<tr><td style="padding:3px 8px">${esc(materialName(mid))}</td><td class="num" style="padding:3px 8px">${b?fmt(b):'–'}</td><td class="num" style="padding:3px 8px;${a?'color:#B9601E;font-weight:700':''}">${a?'+'+fmt(a):''}</td><td class="num" style="padding:3px 8px;font-weight:700">${fmt(b+a)}</td></tr>`; }).join('')}</tbody></table><div class="section-note" style="margin:4px 0 0">Tiền NVL các lần thêm: ${fmt(Math.round(addCost))} đ (đã tính vào giá vốn lô).</div>`;
+  }
+  const draftHtml = locked?'':`<div style="margin-top:10px;padding:8px 10px;background:#EEF6EA;border-radius:10px">
+      <b style="font-size:13px">＋ Cho thêm trong đợt:</b>
+      <span style="margin-left:8px">thêm</span> <input id="lotPct_${oid}" type="text" value="${d.pct}" style="width:46px;text-align:right">% của
+      <select id="lotGrp_${oid}"><option value="B" ${d.group==='B'?'selected':''}>Phần B (chất rắn)</option><option value="A" ${d.group==='A'?'selected':''}>Phần A (dung môi)</option><option value="ALL" ${d.group==='ALL'?'selected':''}>Cả lô</option></select>
+      <button type="button" class="btn" style="padding:3px 9px;font-size:12px" onclick="lotFill('${oid}')">Lấy số</button>
+      <span style="margin:0 6px;color:var(--muted)">hoặc thêm 1 NVL:</span>
+      <select id="lotMat_${oid}">${sortedMaterials().map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select>
+      <input id="lotQty_${oid}" type="text" placeholder="kg" style="width:64px;text-align:right"> <button type="button" class="btn" style="padding:3px 9px;font-size:12px" onclick="lotAddLine('${oid}')">＋</button>
+      ${d.lines.length?`<table class="tbl-bom" style="width:auto;font-size:12px;margin-top:6px"><tbody>${d.lines.map((l,i)=>`<tr><td style="padding:3px 8px">${esc(materialName(l.materialId))}</td><td style="padding:3px 8px"><input type="text" value="${fmt(l.qty)}" style="width:70px;text-align:right" onchange="lotSetQty('${oid}',${i},this.value)"> kg</td><td style="padding:3px 4px"><button class="btn-del" onclick="lotDelLine('${oid}',${i})">✕</button></td></tr>`).join('')}</tbody></table>
+        <div style="margin-top:6px"><input id="lotWhy_${oid}" type="text" placeholder="Lý do (VD: thêm 50% phần B / chỉnh nhớt)" value="${esc(d.why||'')}" style="width:280px;margin-right:6px"><button type="button" class="btn go" onclick="lotSave('${oid}')">Ghi lần cho thêm</button></div>`:''}
+    </div>`;
+  if(!gl.length && locked) return '';
+  return `<div style="margin-top:12px"><div style="font-weight:700">Các lần cho thêm trong đợt (${gl.length})</div>${hist||'<div class="section-note">Chưa có lần cho thêm nào. Lần 1 = bảng cân ở trên.</div>'}${totalTbl}${draftHtml}</div>`;
+}
 function renderOrderDetailRow(order, colspan){
   const pend=orderPending(order), wmap=order.weighed||{};
   const wcell=t=>pend?`<td style="text-align:center"><input type="checkbox" style="width:20px;height:20px;cursor:pointer" ${wmap[t.id]?'checked':''} onchange="toggleWeighed('${order.id}','${t.id}',this.checked)" title="Tick khi đã cân xong NVL này"></td>`:'';
-  const lines = state.nvlTx.filter(t=>t.orderId===order.id && t.type==='out');
+  const lines = state.nvlTx.filter(t=>t.orderId===order.id && t.type==='out' && t.source!=='lot_add');
   const stdMap={}; ((order.bomSnapshot&&order.bomSnapshot.lines)||state.bom[order.productId]||[]).forEach(l=>{ stdMap[l.materialId]=l.qty*Number(order.qty||0); });
   const isDev=t=>{ if(t.source!=='production') return false; const sd=stdMap[t.materialId]; return sd===undefined || Math.abs(Number(t.qty||0)-sd)>0.05; };
   const devHtml=t=>{ if(t.source!=='production') return ''; const sd=stdMap[t.materialId]; const dv=isDev(t); if(!dv && !t.reason) return '';
@@ -2590,6 +2654,7 @@ function renderOrderDetailRow(order, colspan){
         <tbody>${bodyHtml}</tbody>
         ${(lines.length||ingredientLines.length)?`<tr><td colspan="${pend?4:3}" style="text-align:right;font-weight:800;font-size:15px">Tổng giá trị NVL/SP:</td><td class="num" style="padding:8px 8px 12px;white-space:nowrap"><span style="display:block;padding:7px 10px;border-radius:12px;background:linear-gradient(180deg,#FFD9A0,#F2A24A);border:1px solid #D88A2E;box-shadow:0 4px 0 #B96F1A,0 7px 10px rgba(90,45,0,.22);font-size:18px;font-weight:900;color:#000;text-align:center">${fmt(totalCost)}</span></td><td></td><td></td><td></td></tr>`:''}
       </table>
+      ${renderLotAdditions(order)}
       ${pend?(function(){ const n=lines.length, d=lines.filter(t=>wmap[t.id]).length, ok=d===n; return `<div style="display:flex;gap:12px;align-items:center;margin-top:10px;flex-wrap:wrap"><b style="color:${ok?'#2e7d32':'#B9601E'}">⚖ Đã cân ${d}/${n} NVL</b><button type="button" class="btn go" ${ok?'':'disabled style="opacity:.45;cursor:not-allowed"'} onclick="markOrderDone('${order.id}')">✅ Xác nhận đã cân xong</button>${ok?'':'<span style="font-size:12px;color:var(--muted)">Tick hết các NVL đã cân mới bấm xác nhận được</span>'}</div>`; })():''}
       <p class="section-note" style="margin-top:6px">Cột "Tồn (còn lại)"/"Trạng thái" tính trên tồn kho hiện tại KHÔNG gồm phần lệnh này đã xuất — cho biết nếu bỏ lệnh này ra thì có đủ NVL không. Bấm ✎ để sửa lại số lượng thực tế đã xuất của bất kỳ dòng nào (kể cả dòng theo định mức gốc, VD khi cân dung môi thực tế lệch so với định mức tính toán) — sửa ở đây chỉ đổi số của riêng lệnh này, không đụng đến định mức chung. Chỉ dòng "phát sinh thêm"/"SP tái chế" (nhập tay) mới xoá được hẳn dòng.</p>
     </td>
@@ -4328,7 +4393,9 @@ function addOrder(month){
     state.nvlTx.filter(t=>t.orderId===orderId && t.source==='production').forEach(t=>{ if(t.note) preservedProductionNotes[t.materialId] = t.note; });
     state.nvlTx.filter(t=>t.orderId===orderId && t.source==='manual_extra').forEach(t=>{ if(t.note) preservedExtraNotes[t.materialId] = t.note; });
     state.productTx.filter(t=>t.orderId===orderId && t.source==='recycle_input').forEach(t=>{ if(t.note) preservedRecycleNotes[t.productId] = t.note; });
+    const _keepLot = state.nvlTx.filter(t=>t.orderId===orderId && t.source==='lot_add').map(t=>({...t}));
     state.nvlTx = state.nvlTx.filter(t=>t.orderId!==orderId);
+    _keepLot.forEach(t=>state.nvlTx.push(t));
     state.productTx = state.productTx.filter(t=>t.orderId!==orderId);
     editing.order = null;
   } else {
@@ -4602,7 +4669,7 @@ function renderNhapNvlPanel(month, monthStart, monthEndExclusive){
       <td class="num">${fmt(t.qty)} ${esc(materialUnit(t.materialId))}</td>
       <td class="num">${t.price?fmt(t.price):''}</td>
       <td>${t.supplierId?`<strong>${esc(supplierName(t.supplierId))}</strong>`:''}${t.supplierId && t.note?' — ':''}${esc(t.note||'')}${t.source==='production'?' <span style="color:var(--muted);font-size:11px">(tự động — SX)</span>':''}${t.source==='manual_extra'?' <span style="color:#B9601E;font-size:11px">(phát sinh thêm ngoài định mức)</span>':''}</td>
-      <td class="num row-actions">${(t.source==='production'||t.source==='manual_extra')?'':`<button class="btn-edit" onclick="toggleNvlEstimated('${t.id}')" title="${isEstimatedNvlTx(t)?'Đã đối chiếu hoá đơn — bỏ dấu ước':'Đánh dấu đây là số ước, cần đối chiếu hoá đơn'}">${isEstimatedNvlTx(t)?'✓':'⚠'}</button><button class="btn-edit" onclick="editing.nvlTx='${t.id}'; render();" title="Sửa">✎</button><button class="btn-del" onclick="deleteTx('nvlTx','${t.id}')">✕</button>`}</td>
+      <td class="num row-actions">${(t.source==='production'||t.source==='manual_extra'||t.source==='lot_add')?'':`<button class="btn-edit" onclick="toggleNvlEstimated('${t.id}')" title="${isEstimatedNvlTx(t)?'Đã đối chiếu hoá đơn — bỏ dấu ước':'Đánh dấu đây là số ước, cần đối chiếu hoá đơn'}">${isEstimatedNvlTx(t)?'✓':'⚠'}</button><button class="btn-edit" onclick="editing.nvlTx='${t.id}'; render();" title="Sửa">✎</button><button class="btn-del" onclick="deleteTx('nvlTx','${t.id}')">✕</button>`}</td>
     </tr>`).join('') : `<tr class="empty-row"><td colspan="6">Chưa có phiếu nhập NVL trong ${monthLabel(month).toLowerCase()}.</td></tr>`;
 
   const editingNvlTx = editing.nvlTx ? state.nvlTx.find(t=>t.id===editing.nvlTx && t.type==='in') : null;
@@ -5601,7 +5668,7 @@ loadState();
 <script id="sx-sync">
 /* ===== Kho chung SX (noibobaocao4) — đồng bộ điện thoại ===== */
 (function(){
-  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-11';
+  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-12';
   var PHONE=!!window.__SX_LOADER_KEY, remoteAt=0, busy=false, pushT=null, st='';
   function badge(t,c){ try{ var el=document.getElementById('sxCloud'); if(!el){ var b=document.getElementById('fileDirtyBadge'); if(!b) return; el=document.createElement('span'); el.id='sxCloud'; el.style.cssText='margin-left:8px;font-weight:700;'; b.parentNode.insertBefore(el,b.nextSibling); if(PHONE) b.style.display='none'; } el.textContent=t; el.style.color=c||'#4B7A51'; }catch(e){} }
   function q(a){ return URL_+'?k='+encodeURIComponent(KEY_)+'&a='+a+'&_='+Date.now(); }
