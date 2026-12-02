@@ -5055,17 +5055,20 @@ function nvlLedger(mid){
     if(t.source==='opening_adjust') return 'Điều chỉnh tồn đầu / kiểm kho'+(t.note?' — '+t.note:'');
     return (t.type==='in'?'Phiếu nhập':'Xuất')+(t.note?' — '+t.note:'')+(t.source&&t.source!=='manual'?' ['+t.source+']':''); };
   const txs=state.nvlTx.filter(t=>t.materialId===mid).slice().sort((a,b)=>String(a.date||'').localeCompare(String(b.date||''))||String(a.at||'').localeCompare(String(b.at||'')));
+  const pr=txs.filter(t=>t.type==='in'&&Number(t.price)>0).map(t=>Number(t.price)).sort((a,b)=>a-b); const med=pr.length?pr[Math.floor(pr.length/2)]:0;
+  const odd=t=>med>0&&Number(t.price)>0&&(Number(t.price)>med*3||Number(t.price)<med/3);
   let bal=0, rows='', curM='';
   const closeRow=ym=>`<tr style="background:#E8F3D6;font-weight:800"><td colspan="5" style="padding:5px 8px">Tồn cuối tháng ${ym.split('-').reverse().join('/')}</td><td style="text-align:right;padding:5px 8px">${fmt(Math.round(bal*1000)/1000)}</td></tr>`;
   txs.forEach(t=>{ const ym=String(t.date||'').slice(0,7); if(curM && ym!==curM) rows+=closeRow(curM); curM=ym;
     const q=Number(t.qty||0); bal+= t.type==='in'?q:-q;
-    rows+=`<tr><td style="padding:4px 8px;white-space:nowrap">${dm(t.date)}</td><td style="padding:4px 8px">${esc(src(t))}</td><td style="padding:4px 8px;text-align:right;color:#2e7d32">${t.type==='in'?'+'+fmt(q):''}</td><td style="padding:4px 8px;text-align:right;color:#c0392b">${t.type==='out'?'−'+fmt(q):''}</td><td></td><td style="padding:4px 8px;text-align:right;font-weight:700;${bal<0?'color:#c0392b':''}">${fmt(Math.round(bal*1000)/1000)}</td></tr>`; });
+    const bad=t.type==='in'&&odd(t);
+    rows+=`<tr${bad?' style="background:#FFD6D6"':''}><td style="padding:4px 8px;white-space:nowrap">${dm(t.date)}</td><td style="padding:4px 8px">${esc(src(t))}</td><td style="padding:4px 8px;text-align:right;color:#2e7d32">${t.type==='in'?'+'+fmt(q):''}</td><td style="padding:4px 8px;text-align:right;color:#c0392b">${t.type==='out'?'−'+fmt(q):''}</td><td style="padding:4px 8px;text-align:right;white-space:nowrap">${t.type==='in'?(Number(t.price)>0?(bad?'⚠ ':'')+fmt(Number(t.price)):'chưa có giá'):''}</td><td style="padding:4px 8px;text-align:right;font-weight:700;${bal<0?'color:#c0392b':''}">${fmt(Math.round(bal*1000)/1000)}</td></tr>`; });
   if(curM) rows+=closeRow(curM);
   const old=document.getElementById('nvlLedgerBox'); if(old) old.remove();
   const box=document.createElement('div'); box.id='nvlLedgerBox';
   box.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:flex-start;justify-content:center;padding:30px 12px;overflow:auto';
   box.onclick=e=>{ if(e.target===box) box.remove(); };
-  box.innerHTML=`<div style="background:#fff;border-radius:14px;max-width:900px;width:100%;padding:16px 18px;box-shadow:0 10px 40px rgba(0,0,0,.3)"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:18px">SỔ CHI TIẾT NVL — ${esc(m.name)}${m.fullName?' ('+esc(m.fullName)+')':''} · tồn hiện tại ${fmt(Math.round(bal*1000)/1000)} ${esc(m.unit||'')}</b><button type="button" class="btn" onclick="document.getElementById('nvlLedgerBox').remove()">✕ Đóng</button></div><table style="width:100%;border-collapse:collapse;font-size:14px"><thead><tr style="background:#7FBF96"><th style="text-align:left;padding:6px 8px">Ngày</th><th style="text-align:left;padding:6px 8px">Nội dung</th><th style="text-align:right;padding:6px 8px">Nhập</th><th style="text-align:right;padding:6px 8px">Xuất</th><th></th><th style="text-align:right;padding:6px 8px">Tồn sau dòng</th></tr></thead><tbody>${rows||'<tr><td colspan="6" style="padding:12px">Chưa có nhập/xuất nào.</td></tr>'}</tbody></table></div>`;
+  box.innerHTML=`<div style="background:#fff;border-radius:14px;max-width:900px;width:100%;padding:16px 18px;box-shadow:0 10px 40px rgba(0,0,0,.3)"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:18px">SỔ CHI TIẾT NVL — ${esc(m.name)}${m.fullName?' ('+esc(m.fullName)+')':''} · tồn hiện tại ${fmt(Math.round(bal*1000)/1000)} ${esc(m.unit||'')} · giá BQ ${fmt(Math.round(computeAvgPrice(m).value))} đ</b><button type="button" class="btn" onclick="document.getElementById('nvlLedgerBox').remove()">✕ Đóng</button></div><table style="width:100%;border-collapse:collapse;font-size:14px"><thead><tr style="background:#7FBF96"><th style="text-align:left;padding:6px 8px">Ngày</th><th style="text-align:left;padding:6px 8px">Nội dung</th><th style="text-align:right;padding:6px 8px">Nhập</th><th style="text-align:right;padding:6px 8px">Xuất</th><th style="text-align:right;padding:6px 8px" title="Đơn giá phiếu nhập (đ/kg). Dòng đỏ ⚠ = lệch quá 3 lần so với giá thường gặp của NVL này">Đơn giá nhập</th><th style="text-align:right;padding:6px 8px">Tồn sau dòng</th></tr></thead><tbody>${rows||'<tr><td colspan="6" style="padding:12px">Chưa có nhập/xuất nào.</td></tr>'}</tbody></table></div>`;
   document.body.appendChild(box);
 }
 function materialUnitOptionsHtml(){
@@ -5809,7 +5812,7 @@ loadState();
 <script id="sx-sync">
 /* ===== Kho chung SX (noibobaocao4) — đồng bộ điện thoại ===== */
 (function(){
-  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-02-5';
+  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-02-6';
   var PHONE=!!window.__SX_LOADER_KEY, remoteAt=0, busy=false, pushT=null, st='';
   function badge(t,c){ try{ var el=document.getElementById('sxCloud'); if(!el){ var b=document.getElementById('fileDirtyBadge'); if(!b) return; el=document.createElement('span'); el.id='sxCloud'; el.style.cssText='margin-left:8px;font-weight:700;'; b.parentNode.insertBefore(el,b.nextSibling); if(PHONE) b.style.display='none'; } el.textContent=t; el.style.color=c||'#4B7A51'; }catch(e){} }
   function q(a){ return URL_+'?k='+encodeURIComponent(KEY_)+'&a='+a+'&_='+Date.now(); }
