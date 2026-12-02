@@ -2548,12 +2548,15 @@ function lotSetQty(oid,i,v){ const d=lotDr(oid); const q=parseVNNumber(v); if(d.
 function lotDelLine(oid,i){ lotDr(oid).lines.splice(i,1); render(); }
 function lotAddLine(oid){
   const d=lotDr(oid); const mid=document.getElementById('lotMat_'+oid).value; const q=parseVNNumber(document.getElementById('lotQty_'+oid).value);
+  const w=document.getElementById('lotWhy_'+oid); if(w) d.why=w.value;
   if(!mid||!(q>0)){ alert('Chọn NVL và nhập kg.'); return; }
   const ex=d.lines.find(l=>l.materialId===mid); if(ex) ex.qty=q; else d.lines.push({materialId:mid, qty:q});
   render();
 }
 function lotSave(oid){
   const d=lotDr(oid); const why=(document.getElementById('lotWhy_'+oid)||{}).value||'';
+  const pm=document.getElementById('lotMat_'+oid), pq=document.getElementById('lotQty_'+oid);
+  if(pm&&pq&&parseVNNumber(pq.value)>0){ const ex=d.lines.find(l=>l.materialId===pm.value); if(ex) ex.qty=parseVNNumber(pq.value); else d.lines.push({materialId:pm.value, qty:parseVNNumber(pq.value)}); }
   const lines=d.lines.filter(l=>Number(l.qty)>0);
   if(!lines.length){ alert('Chưa có NVL nào để ghi.'); return; }
   if(isOrderLocked(oid)){ alert('Lệnh này đã chốt, không sửa được.'); return; }
@@ -2594,9 +2597,10 @@ function renderLotAdditions(order){
       <button type="button" class="btn" style="padding:3px 9px;font-size:12px" onclick="lotFill('${oid}')">Lấy số</button>
       <span style="margin:0 6px;color:var(--muted)">hoặc thêm 1 NVL:</span>
       <select id="lotMat_${oid}">${sortedMaterials().map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select>
-      <input id="lotQty_${oid}" type="text" placeholder="kg" style="width:64px;text-align:right"> <button type="button" class="btn" style="padding:3px 9px;font-size:12px" onclick="lotAddLine('${oid}')">＋</button>
+      <input id="lotQty_${oid}" type="text" placeholder="kg" style="width:64px;text-align:right" onkeydown="if(event.key==='Enter'){event.preventDefault();lotAddLine('${oid}')}"> <button type="button" class="btn" style="padding:3px 9px;font-size:12px" onclick="lotAddLine('${oid}')">＋</button>
+      ${d.lines.length?`<div style="margin-top:6px;font-weight:800;color:#2E6B37">Đã chọn ${d.lines.length} chất — chọn tiếp chất khác, nhập kg, bấm ＋; xong hết bấm "Ghi lần cho thêm" 1 lần.</div>`:''}
       ${d.lines.length?`<table class="tbl-bom" style="width:auto;font-size:12px;margin-top:6px"><tbody>${d.lines.map((l,i)=>`<tr><td style="padding:3px 8px">${esc(materialName(l.materialId))}</td><td style="padding:3px 8px"><input type="text" value="${fmt(l.qty)}" style="width:70px;text-align:right" onchange="lotSetQty('${oid}',${i},this.value)"> kg</td><td style="padding:3px 4px"><button class="btn-del" onclick="lotDelLine('${oid}',${i})">✕</button></td></tr>`).join('')}</tbody></table>
-        <div style="margin-top:6px"><input id="lotWhy_${oid}" type="text" placeholder="Lý do (VD: thêm 50% phần B / chỉnh nhớt)" value="${esc(d.why||'')}" style="width:280px;margin-right:6px"><button type="button" class="btn go" onclick="lotSave('${oid}')">${d.editAddId?'Ghi lại lần '+d.editNo:'Ghi lần cho thêm'}</button></div>`:''}
+        <div style="margin-top:6px"> <input id="lotWhy_${oid}" type="text" placeholder="Lý do (VD: thêm 50% phần B / chỉnh nhớt)" value="${esc(d.why||'')}" oninput="lotDr('${oid}').why=this.value" style="width:280px;margin-right:6px"><button type="button" class="btn go" onclick="lotSave('${oid}')">${d.editAddId?'Ghi lại lần '+d.editNo:'Ghi lần cho thêm'}</button></div>`:''}
     </div>`;
   if(!gl.length && locked) return '';
   return `${draftHtml}<div style="margin-top:12px"><div style="font-weight:700">Các lần cho thêm trong đợt (${gl.length})</div>${hist||'<div class="section-note">Chưa có lần cho thêm nào. Lần 1 = bảng cân ở trên.</div>'}${totalTbl}</div>`;
@@ -5767,7 +5771,7 @@ loadState();
 <script id="sx-sync">
 /* ===== Kho chung SX (noibobaocao4) — đồng bộ điện thoại ===== */
 (function(){
-  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-01-43';
+  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-02-1';
   var PHONE=!!window.__SX_LOADER_KEY, remoteAt=0, busy=false, pushT=null, st='';
   function badge(t,c){ try{ var el=document.getElementById('sxCloud'); if(!el){ var b=document.getElementById('fileDirtyBadge'); if(!b) return; el=document.createElement('span'); el.id='sxCloud'; el.style.cssText='margin-left:8px;font-weight:700;'; b.parentNode.insertBefore(el,b.nextSibling); if(PHONE) b.style.display='none'; } el.textContent=t; el.style.color=c||'#4B7A51'; }catch(e){} }
   function q(a){ return URL_+'?k='+encodeURIComponent(KEY_)+'&a='+a+'&_='+Date.now(); }
