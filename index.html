@@ -2671,7 +2671,7 @@ function renderOrderDetailRow(order, colspan){
     const short = stock - need < 0;
     return `<td class="num">${fmt(stock)} ${esc(unit)}</td><td class="num" style="color:${short?'#c0392b':'#2e7d32'};font-weight:600">${short?'Thiếu '+fmt(need-stock):'Đủ'}</td>`;
   };
-  const curStockCell = mid=>{ const cur=Math.round(openingStock(state.nvlTx,'materialId',mid,'9999-12-31')*1000)/1000; const short=cur<0; return `<td class="num">${fmt(cur)} ${esc(materialUnit(mid))}</td><td class="num" style="color:${short?'#c0392b':'#2e7d32'};font-weight:600">${short?'Thiếu '+fmt(-cur):'Đủ'}</td>`; };
+  const curStockCell = mid=>{ const cur=Math.round(openingStock(state.nvlTx,'materialId',mid,asOfExclusive)*1000)/1000; const short=cur<0; return `<td class="num">${fmt(cur)} ${esc(materialUnit(mid))}</td><td class="num" style="color:${short?'#c0392b':'#2e7d32'};font-weight:600">${short?'Thiếu '+fmt(-cur):'Đủ'}</td>`; };
   const rowsHtml = lines.map(t=>{
     const mat = state.materials.find(m=>m.id===t.materialId);
     const price = mat ? computeAvgPrice(mat, t.date).value : 0;
@@ -2684,7 +2684,7 @@ function renderOrderDetailRow(order, colspan){
         ${xCells(t.materialId)}
         <td class="num">${fmt(price)}</td>
         <td class="num">${fmt(t.qty*price)}</td>
-        ${xOn?curStockCell(t.materialId):stockCellHtml(stock, t.qty, materialUnit(t.materialId))}
+        ${curStockCell(t.materialId)}
         <td class="num row-actions"><button class="btn-edit" onclick="saveOrderDetailTxQty('nvl','${t.id}')" title="Lưu">✔</button><button class="btn-del" onclick="editing.orderDetailTx=null; render();" title="Huỷ">✕</button></td>
       </tr>`;
     }
@@ -2696,7 +2696,7 @@ function renderOrderDetailRow(order, colspan){
       ${xCells(t.materialId)}
       <td class="num">${fmt(price)}</td>
       <td class="num">${fmt(cost)}</td>
-      ${xOn?curStockCell(t.materialId):stockCellHtml(stock, t.qty, materialUnit(t.materialId))}
+      ${curStockCell(t.materialId)}
       <td class="num row-actions">${isOrderLocked(order.id)?'':`<button class="btn-edit" onclick="editing.orderDetailTx={kind:'nvl',id:'${t.id}'}; render();" title="Sửa NVL / số lượng / lý do cho lô này">✎</button><button class="btn-del" onclick="deleteOrderDetailTx('nvl','${t.id}')" title="Bỏ NVL này khỏi lô">✕</button>`}</td>
     </tr>`;
   }).join('');
@@ -2743,13 +2743,13 @@ function renderOrderDetailRow(order, colspan){
     <td colspan="${colspan}" style="background:#FAF7EF;padding:12px 16px">
       <div style="font-weight:600;margin-bottom:6px">Chi tiết NVL/SP đã xuất cho lệnh này (SX ${fmt(order.qty)} ${esc(productUnit(order.productId))} ${esc(productName(order.productId))}):</div>
       <table class="tbl-bom" style="${xOn?'width:100%!important;max-width:1150px!important;min-width:'+(752+xCols.length*56)+'px!important;':'width:100%;max-width:960px;'}table-layout:fixed">
-        <thead><tr>${pend?'<th style="width:60px;text-align:center">Đã cân</th>':''}<th style="width:${xOn?116:150}px;text-align:left;${xOn?'padding:6px 4px;font-size:12px':''}">${xOn?'NVL':'Nguyên vật liệu / Sản phẩm'}</th><th style="text-align:right;width:${xOn?96:190}px">${pend?'CẦN CÂN (kg)':(xOn?'CÂN T'+Number(String(order.date||'').split('-')[1]||''):'Số lượng xuất')}</th>${xOn?(xRw?`<th style="width:96px;text-align:center;padding:5px 3px;font-size:11px;background:${XP.std[1]};color:#000" title="Số đã cân lại theo công thức mới — dùng làm xuất kho">CÂN LẠI${xRwLab?`<div style="font-weight:400;font-size:9px">${xRwLab}</div>`:''}</th>`:'')+xCols.map(cc=>`<th title="${esc(cc.note)}" style="text-align:center;padding:5px 2px;font-size:11px;background:${cc.c[1]};color:#000">${esc(cc.lab)}<div style="font-weight:400;font-size:9px">${esc(cc.date)}</div>${isOrderLocked(order.id)?'':`<div style="margin-top:2px"><button type="button" title="Làm lại lần này" onclick="lotEditAdd(\'${order.id}\',\'${cc.addId}\')" style="font-size:11px;padding:0 5px;cursor:pointer;border:1px solid #6a5a8a;border-radius:6px;background:#fff">✎</button> <button type="button" title="Xoá lần này" onclick="lotDeleteAdd(\'${order.id}\',\'${cc.addId}\')" style="font-size:11px;padding:0 5px;cursor:pointer;border:1px solid #b33;color:#b33;border-radius:6px;background:#fff">✕</button></div>`}</th>`).join('')+(xTot?`<th title="Tổng kg NVL đã bỏ vào lô: cân + các lần thêm" style="width:100px;text-align:center;padding:5px 3px;font-size:11px;background:${XP.tot[1]};color:#000">TỔNG CỘNG</th>`:'')+'':''}<th style="text-align:right;width:${xOn?76:95}px">Đơn giá BQ</th><th style="text-align:right;width:${xOn?100:175}px">Thành tiền</th><th style="text-align:right;width:${xOn?72:100}px;background:#8a9a8f">Tồn (còn lại)</th><th style="text-align:center;width:${xOn?58:70}px;background:#8a9a8f">Trạng thái</th><th style="width:56px"></th></tr></thead>
+        <thead><tr>${pend?'<th style="width:60px;text-align:center">Đã cân</th>':''}<th style="width:${xOn?116:150}px;text-align:left;${xOn?'padding:6px 4px;font-size:12px':''}">${xOn?'NVL':'Nguyên vật liệu / Sản phẩm'}</th><th style="text-align:right;width:${xOn?96:190}px">${pend?'CẦN CÂN (kg)':(xOn?'CÂN T'+Number(String(order.date||'').split('-')[1]||''):'Số lượng xuất')}</th>${xOn?(xRw?`<th style="width:96px;text-align:center;padding:5px 3px;font-size:11px;background:${XP.std[1]};color:#000" title="Số đã cân lại theo công thức mới — dùng làm xuất kho">CÂN LẠI${xRwLab?`<div style="font-weight:400;font-size:9px">${xRwLab}</div>`:''}</th>`:'')+xCols.map(cc=>`<th title="${esc(cc.note)}" style="text-align:center;padding:5px 2px;font-size:11px;background:${cc.c[1]};color:#000">${esc(cc.lab)}<div style="font-weight:400;font-size:9px">${esc(cc.date)}</div>${isOrderLocked(order.id)?'':`<div style="margin-top:2px"><button type="button" title="Làm lại lần này" onclick="lotEditAdd(\'${order.id}\',\'${cc.addId}\')" style="font-size:11px;padding:0 5px;cursor:pointer;border:1px solid #6a5a8a;border-radius:6px;background:#fff">✎</button> <button type="button" title="Xoá lần này" onclick="lotDeleteAdd(\'${order.id}\',\'${cc.addId}\')" style="font-size:11px;padding:0 5px;cursor:pointer;border:1px solid #b33;color:#b33;border-radius:6px;background:#fff">✕</button></div>`}</th>`).join('')+(xTot?`<th title="Tổng kg NVL đã bỏ vào lô: cân + các lần thêm" style="width:100px;text-align:center;padding:5px 3px;font-size:11px;background:${XP.tot[1]};color:#000">TỔNG CỘNG</th>`:'')+'':''}<th style="text-align:right;width:${xOn?76:95}px">Đơn giá BQ</th><th style="text-align:right;width:${xOn?100:175}px">Thành tiền</th><th style="text-align:right;width:${xOn?72:100}px;background:#8a9a8f" title="Tồn kho NVL cuối tháng của lệnh, đã trừ lệnh này và các lần thêm — cùng số với trang Kho NVL">Tồn cuối T${Number(String(order.date||'').split('-')[1]||'')}</th><th style="text-align:center;width:${xOn?58:70}px;background:#8a9a8f">Trạng thái</th><th style="width:56px"></th></tr></thead>
         <tbody>${bodyHtml}</tbody>
         ${(lines.length||ingredientLines.length)?`<tr><td colspan="${(pend?4:3)+XN}" style="text-align:right;font-weight:800;font-size:15px">Tổng giá trị NVL/SP:</td><td class="num" style="padding:8px 8px 12px;white-space:nowrap"><span style="display:block;padding:7px 10px;border-radius:12px;background:linear-gradient(180deg,#FFD9A0,#F2A24A);border:1px solid #D88A2E;box-shadow:0 4px 0 #B96F1A,0 7px 10px rgba(90,45,0,.22);font-size:18px;font-weight:900;color:#000;text-align:center">${fmt(totalCost)}</span></td><td></td><td></td><td></td></tr>`:''}
       </table>
       ${renderLotAdditions(order)}
       ${pend?(function(){ const n=lines.length, d=lines.filter(t=>wmap[t.id]).length, ok=d===n; return `<div style="display:flex;gap:12px;align-items:center;margin-top:10px;flex-wrap:wrap"><b style="color:${ok?'#2e7d32':'#B9601E'}">⚖ Đã cân ${d}/${n} NVL</b><button type="button" class="btn go" ${ok?'':'disabled style="opacity:.45;cursor:not-allowed"'} onclick="markOrderDone('${order.id}')">✅ Xác nhận đã cân xong</button>${ok?'':'<span style="font-size:12px;color:var(--muted)">Tick hết các NVL đã cân mới bấm xác nhận được</span>'}</div>`; })():''}
-      <p class="section-note" style="margin-top:6px">${xOn?'Cột "Tồn (còn lại)" = tồn kho thật hiện tại, đã trừ số cân và các lần thêm của lô này. Âm = kho đang thiếu.':'Cột "Tồn (còn lại)"/"Trạng thái" tính trên tồn kho hiện tại KHÔNG gồm phần lệnh này đã xuất — cho biết nếu bỏ lệnh này ra thì có đủ NVL không.'} Bấm ✎ để sửa lại số lượng thực tế đã xuất của bất kỳ dòng nào (kể cả dòng theo định mức gốc, VD khi cân dung môi thực tế lệch so với định mức tính toán) — sửa ở đây chỉ đổi số của riêng lệnh này, không đụng đến định mức chung. Chỉ dòng "phát sinh thêm"/"SP tái chế" (nhập tay) mới xoá được hẳn dòng.</p>
+      <p class="section-note" style="margin-top:6px">Cột "Tồn cuối T" = tồn kho NVL cuối tháng của lệnh, đã trừ số xuất của lệnh này (và các lần thêm) — cùng số với trang Kho NVL. Âm = kho đang thiếu. Bấm tên NVL ở trang Kho NVL để xem sổ chi tiết nhập/xuất. Bấm ✎ để sửa lại số lượng thực tế đã xuất của bất kỳ dòng nào (kể cả dòng theo định mức gốc, VD khi cân dung môi thực tế lệch so với định mức tính toán) — sửa ở đây chỉ đổi số của riêng lệnh này, không đụng đến định mức chung. Chỉ dòng "phát sinh thêm"/"SP tái chế" (nhập tay) mới xoá được hẳn dòng.</p>
     </td>
   </tr>`;
 }
@@ -5024,7 +5024,7 @@ function computeNvlStockRows(monthStart, monthEndExclusive){
     </tr>`;
     }
     return `<tr>
-      <td>${esc(m.name)}${materialHasEstimate(m.id)?' <span title="Có số liệu ƯỚC chưa đối chiếu hoá đơn (xem tab Nhập NVL)" style="background:#FFE3A6;color:#8A4B00;border:1px solid #E8B34A;border-radius:4px;padding:0 5px;font-size:10px;font-weight:700">⚠ ƯỚC</span>':''}</td>
+      <td><a href="#" onclick="nvlLedger('${m.id}');return false" title="Bấm xem sổ chi tiết nhập/xuất" style="color:inherit;text-decoration:underline dotted;cursor:pointer">${esc(m.name)}</a>${materialHasEstimate(m.id)?' <span title="Có số liệu ƯỚC chưa đối chiếu hoá đơn (xem tab Nhập NVL)" style="background:#FFE3A6;color:#8A4B00;border:1px solid #E8B34A;border-radius:4px;padding:0 5px;font-size:10px;font-weight:700">⚠ ƯỚC</span>':''}</td>
       <td>${esc(m.fullName||'')}</td>
       <td class="num">${esc(m.unit)}</td>
       <td class="num opening-cell">${fmt(opening)}${openingBadge}</td>
@@ -5044,6 +5044,29 @@ function updateNvlSearch(v){
   if(!tbody) return;
   const { monthStart, monthEndExclusive } = monthBoundsFor(currentYear, currentMonth);
   tbody.innerHTML = computeNvlStockRows(monthStart, monthEndExclusive);
+}
+function nvlLedger(mid){
+  const m=state.materials.find(x=>x.id===mid); if(!m) return;
+  const dm=iso=>String(iso||'').split('-').reverse().join('/');
+  const src=t=>{ const od=t.orderId?state.orders.find(o=>o.id===t.orderId):null; const sp=od?productName(od.productId)+' '+dm(od.date).slice(0,5):'';
+    if(t.source==='production') return 'Lệnh SX '+sp+(t.reason?' — '+t.reason:'');
+    if(t.source==='lot_add') return 'Thêm vào lô '+sp+(t.note?' — '+t.note:'');
+    if(t.source==='manual_extra') return 'Phát sinh thêm '+sp+(t.reason?' — '+t.reason:'');
+    if(t.source==='opening_adjust') return 'Điều chỉnh tồn đầu / kiểm kho'+(t.note?' — '+t.note:'');
+    return (t.type==='in'?'Phiếu nhập':'Xuất')+(t.note?' — '+t.note:'')+(t.source&&t.source!=='manual'?' ['+t.source+']':''); };
+  const txs=state.nvlTx.filter(t=>t.materialId===mid).slice().sort((a,b)=>String(a.date||'').localeCompare(String(b.date||''))||String(a.at||'').localeCompare(String(b.at||'')));
+  let bal=0, rows='', curM='';
+  const closeRow=ym=>`<tr style="background:#E8F3D6;font-weight:800"><td colspan="5" style="padding:5px 8px">Tồn cuối tháng ${ym.split('-').reverse().join('/')}</td><td style="text-align:right;padding:5px 8px">${fmt(Math.round(bal*1000)/1000)}</td></tr>`;
+  txs.forEach(t=>{ const ym=String(t.date||'').slice(0,7); if(curM && ym!==curM) rows+=closeRow(curM); curM=ym;
+    const q=Number(t.qty||0); bal+= t.type==='in'?q:-q;
+    rows+=`<tr><td style="padding:4px 8px;white-space:nowrap">${dm(t.date)}</td><td style="padding:4px 8px">${esc(src(t))}</td><td style="padding:4px 8px;text-align:right;color:#2e7d32">${t.type==='in'?'+'+fmt(q):''}</td><td style="padding:4px 8px;text-align:right;color:#c0392b">${t.type==='out'?'−'+fmt(q):''}</td><td></td><td style="padding:4px 8px;text-align:right;font-weight:700;${bal<0?'color:#c0392b':''}">${fmt(Math.round(bal*1000)/1000)}</td></tr>`; });
+  if(curM) rows+=closeRow(curM);
+  const old=document.getElementById('nvlLedgerBox'); if(old) old.remove();
+  const box=document.createElement('div'); box.id='nvlLedgerBox';
+  box.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:flex-start;justify-content:center;padding:30px 12px;overflow:auto';
+  box.onclick=e=>{ if(e.target===box) box.remove(); };
+  box.innerHTML=`<div style="background:#fff;border-radius:14px;max-width:900px;width:100%;padding:16px 18px;box-shadow:0 10px 40px rgba(0,0,0,.3)"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:18px">SỔ CHI TIẾT NVL — ${esc(m.name)}${m.fullName?' ('+esc(m.fullName)+')':''} · tồn hiện tại ${fmt(Math.round(bal*1000)/1000)} ${esc(m.unit||'')}</b><button type="button" class="btn" onclick="document.getElementById('nvlLedgerBox').remove()">✕ Đóng</button></div><table style="width:100%;border-collapse:collapse;font-size:14px"><thead><tr style="background:#7FBF96"><th style="text-align:left;padding:6px 8px">Ngày</th><th style="text-align:left;padding:6px 8px">Nội dung</th><th style="text-align:right;padding:6px 8px">Nhập</th><th style="text-align:right;padding:6px 8px">Xuất</th><th></th><th style="text-align:right;padding:6px 8px">Tồn sau dòng</th></tr></thead><tbody>${rows||'<tr><td colspan="6" style="padding:12px">Chưa có nhập/xuất nào.</td></tr>'}</tbody></table></div>`;
+  document.body.appendChild(box);
 }
 function materialUnitOptionsHtml(){
   const units = new Set(['kg','g','m','cái','lít','thùng','can']);
@@ -5786,7 +5809,7 @@ loadState();
 <script id="sx-sync">
 /* ===== Kho chung SX (noibobaocao4) — đồng bộ điện thoại ===== */
 (function(){
-  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-02-4';
+  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-02-5';
   var PHONE=!!window.__SX_LOADER_KEY, remoteAt=0, busy=false, pushT=null, st='';
   function badge(t,c){ try{ var el=document.getElementById('sxCloud'); if(!el){ var b=document.getElementById('fileDirtyBadge'); if(!b) return; el=document.createElement('span'); el.id='sxCloud'; el.style.cssText='margin-left:8px;font-weight:700;'; b.parentNode.insertBefore(el,b.nextSibling); if(PHONE) b.style.display='none'; } el.textContent=t; el.style.color=c||'#4B7A51'; }catch(e){} }
   function q(a){ return URL_+'?k='+encodeURIComponent(KEY_)+'&a='+a+'&_='+Date.now(); }
