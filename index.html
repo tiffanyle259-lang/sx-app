@@ -2001,8 +2001,37 @@ function dailyBackup(){
   if(last!==todayStr()) autoBackup('sao lưu hằng ngày');
 }
 async function autoTick(force){
-  try{ await autoStatus(); await autoSyncQlbh(force); if(fileDirty&&autoState.app==='granted') await autoSaveFile(); dailyBackup(); updateAutoBadge(); }catch(e){ console.error(e); }
+  try{ await autoStatus(); await autoSyncQlbh(force); if(fileDirty&&autoState.app==='granted') await autoSaveFile(); dailyBackup(); updateAutoBadge(); await snapWrite(false); snapBadge(); }catch(e){ console.error(e); }
 }
+/* ===== Xuất số liệu cho nhân viên kỹ thuật (chỉ trên máy tính, vào thư mục sếp chọn; không lên mạng) ===== */
+const APP_VER_SNAP='2026-12-02-7'; let snapLast=0;
+async function snapStatus(){ try{ if(!window.showDirectoryPicker) return 'none'; const h=await idbGet('snap'); if(!h) return 'none'; return await h.queryPermission({mode:'readwrite'}); }catch(e){ return 'none'; } }
+async function snapWrite(force){
+  try{ const h=await idbGet('snap'); if(!h) return false; if(await h.queryPermission({mode:'readwrite'})!=='granted') return false;
+    const json=JSON.stringify(state); const sig=json.length+':'+(state.savedAt||0);
+    if(!force && sig===window.__snapSig) return true;
+    const fh=await h.getFileHandle('SX-SO-LIEU-KY-THUAT.json',{create:true}); const w=await fh.createWritable();
+    await w.write('{"_meta":{"ghiLuc":"'+new Date().toISOString()+'","appVer":"'+APP_VER_SNAP+'"},"state":'+json+'}'); await w.close();
+    window.__snapSig=sig; snapLast=Date.now(); return true;
+  }catch(e){ console.error(e); return false; }
+}
+async function snapConnect(){
+  try{ const st=await snapStatus();
+    if(st==='prompt'){ const h=await idbGet('snap'); await h.requestPermission({mode:'readwrite'}); }
+    else { const h=await window.showDirectoryPicker({mode:'readwrite'}); await idbSet('snap',h); }
+    await snapWrite(true); toast('Đã ghi số liệu ra thư mục — nhân viên kỹ thuật đọc được, không cần chụp ảnh','ok');
+  }catch(e){ if(e&&e.name!=='AbortError') toast('Không nối được thư mục: '+e.message,'bad'); }
+  snapBadge();
+}
+async function snapBadge(){
+  if(!window.showDirectoryPicker) return; const ref=document.getElementById('autoBadge')||document.getElementById('fileDirtyBadge'); if(!ref) return;
+  let b=document.getElementById('snapBadge');
+  if(!b){ b=document.createElement('div'); b.id='snapBadge'; b.style.cssText='font-size:12px;font-weight:700;margin-left:10px;white-space:nowrap;cursor:pointer'; b.onclick=snapConnect; ref.parentNode.insertBefore(b,ref.nextSibling); }
+  const st=await snapStatus();
+  b.textContent=st==='granted'?'📁 Số liệu cho kỹ thuật: bật'+(snapLast?' ('+new Date(snapLast).toTimeString().slice(0,5)+')':''):(st==='prompt'?'📁 Bấm cho phép ghi số liệu':'📁 Số liệu cho kỹ thuật: bấm để nối thư mục');
+  b.style.color=st==='granted'?'#2F7A4B':(st==='prompt'?'#B8741A':'#7A7568');
+}
+document.addEventListener('pointerdown',function _snapOnce(){ (async()=>{ try{ if(await snapStatus()==='prompt'){ document.removeEventListener('pointerdown',_snapOnce,true); const h=await idbGet('snap'); await h.requestPermission({mode:'readwrite'}); await snapWrite(true); snapBadge(); } }catch(e){} })(); },true);
 setInterval(()=>autoTick(false),120000);
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden) autoTick(false); });
 setTimeout(()=>autoTick(false),1500);
@@ -5812,7 +5841,7 @@ loadState();
 <script id="sx-sync">
 /* ===== Kho chung SX (noibobaocao4) — đồng bộ điện thoại ===== */
 (function(){
-  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-02-6';
+  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-02-7';
   var PHONE=!!window.__SX_LOADER_KEY, remoteAt=0, busy=false, pushT=null, st='';
   function badge(t,c){ try{ var el=document.getElementById('sxCloud'); if(!el){ var b=document.getElementById('fileDirtyBadge'); if(!b) return; el=document.createElement('span'); el.id='sxCloud'; el.style.cssText='margin-left:8px;font-weight:700;'; b.parentNode.insertBefore(el,b.nextSibling); if(PHONE) b.style.display='none'; } el.textContent=t; el.style.color=c||'#4B7A51'; }catch(e){} }
   function q(a){ return URL_+'?k='+encodeURIComponent(KEY_)+'&a='+a+'&_='+Date.now(); }
