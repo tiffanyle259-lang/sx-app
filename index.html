@@ -2004,7 +2004,7 @@ async function autoTick(force){
   try{ await autoStatus(); await autoSyncQlbh(force); if(fileDirty&&autoState.app==='granted') await autoSaveFile(); dailyBackup(); updateAutoBadge(); await snapWrite(false); snapBadge(); }catch(e){ console.error(e); }
 }
 /* ===== Xuất số liệu cho nhân viên kỹ thuật (chỉ trên máy tính, vào thư mục sếp chọn; không lên mạng) ===== */
-const APP_VER_SNAP='2026-12-02-7'; let snapLast=0;
+const APP_VER_SNAP='2026-12-03-1'; let snapLast=0;
 async function snapStatus(){ try{ if(!window.showDirectoryPicker) return 'none'; const h=await idbGet('snap'); if(!h) return 'none'; return await h.queryPermission({mode:'readwrite'}); }catch(e){ return 'none'; } }
 async function snapWrite(force){
   try{ const h=await idbGet('snap'); if(!h) return false; if(await h.queryPermission({mode:'readwrite'})!=='granted') return false;
@@ -2540,7 +2540,7 @@ let tpSearchQuery = '';
 function updateNvlSearch(v){ nvlSearchQuery = v; render(); }
 function updateTpSearch(v){ tpSearchQuery = v; render(); }
 let editing = { material:null, product:null, bomMaterial:null, order:null, nvlTx:null, productTx:null, sku:null, supplier:null, bomHistoryDate:null, orderDetailTx:null, orderExtraLineIdx:null };
-let panelToggles = { addSku:false, addProductTx:false, addCustomer:false, addMaterial:false, addNhapNvl:false, addSupplier:false, addOrder:false };
+let panelToggles = { addSku:false, addProductTx:false, addCustomer:false, addMaterial:false, addNhapNvl:false, kiemKho:false, addSupplier:false, addOrder:false };
 function toggleForm(key){ panelToggles[key] = !panelToggles[key]; render(); }
 let viewingOrderDetail = null;
 let orderFormBaseTotal = 0;
@@ -4805,6 +4805,80 @@ function nvlPhotoPanelHtml(){
 
 function nvlPhotoToggle(){ nvlPhoto.open=!nvlPhoto.open; render(); }
 
+
+/* ===== PHIẾU KIỂM KHO NVL (03/12/2026) — giống QLBH: nhiều dòng, bắt buộc lý do, tự tính chênh lệch ===== */
+let kk={date:'',reason:'',note:'',rows:[{mat:'',real:''}]};
+function kkToggle(today){ panelToggles.kiemKho=!panelToggles.kiemKho; if(panelToggles.kiemKho && !kk.date) kk.date=today; render(); }
+function kkBook(mid){ const d=vnToIso(kk.date); if(!mid||!d) return null; return openingStock(state.nvlTx,'materialId',mid,dayAfter(d)); }
+function kkDiff(r){ const bk=kkBook(r.mat); const real=parseVNNumber(r.real); if(bk==null||isNaN(real)) return null; return Math.round((real-bk)*1000)/1000; }
+function kkCellsUpdate(i){
+  const r=kk.rows[i]; const bk=kkBook(r.mat); const df=kkDiff(r);
+  const b=document.getElementById('kkBook_'+i), d=document.getElementById('kkDiff_'+i);
+  if(b) b.textContent = bk==null?'—':fmt(bk);
+  if(d){ d.textContent = df==null?'—':(df>0?'+':'')+fmt(df); d.style.color = df==null||Math.abs(df)<0.0005?'':(df<0?'#B3261E':'#2E6B37'); d.style.fontWeight='700'; }
+}
+function kkSetMat(i,v){ kk.rows[i].mat=v; kkCellsUpdate(i); }
+function kkSetReal(i,v){ kk.rows[i].real=v; kkCellsUpdate(i); }
+function kkSetDate(v){ kk.date=v; kk.rows.forEach((_,i)=>kkCellsUpdate(i)); }
+function kkAddRow(){ kk.rows.push({mat:'',real:''}); render(); }
+function kkDelRow(i){ if(kk.rows.length>1) kk.rows.splice(i,1); else kk.rows=[{mat:'',real:''}]; render(); }
+function kkFillAll(){ kk.rows=sortedMaterials().map(m=>({mat:m.id,real:''})); render(); }
+function kkSave(){
+  const date=vnToIso(kk.date), reason=(kk.reason||'').trim();
+  if(!date){ alert('Nhập ngày kiểm kho hợp lệ (dd/mm/yyyy).'); return; }
+  if(!reason){ alert('Phiếu kiểm kho phải ghi lý do (VD: kiểm kho 04/12, đếm thực tế).'); return; }
+  const used={}, items=[];
+  for(const r of kk.rows){
+    if(!r.mat && String(r.real||'').trim()==='') continue;
+    if(!r.mat){ alert('Có dòng chưa chọn NVL.'); return; }
+    if(used[r.mat]){ alert('NVL "'+materialName(r.mat)+'" bị trùng 2 dòng.'); return; }
+    used[r.mat]=1;
+    const real=parseVNNumber(r.real);
+    if(isNaN(real)||real<0){ alert('Dòng '+materialName(r.mat)+': nhập tồn thực đếm (số ≥ 0).'); return; }
+    const bk=kkBook(r.mat), df=Math.round((real-bk)*1000)/1000;
+    items.push({mat:r.mat,bk,real,df});
+  }
+  if(!items.length){ alert('Chưa có dòng nào.'); return; }
+  const chg=items.filter(x=>Math.abs(x.df)>=0.0005);
+  const msg='Phiếu kiểm kho ngày '+isoToVN(date)+' — '+items.length+' NVL, '+chg.length+' NVL lệch:\n\n'+
+    (chg.length?chg.map(x=>'• '+materialName(x.mat)+': sổ '+fmt(x.bk)+' → thực '+fmt(x.real)+' ('+(x.df>0?'+':'')+fmt(x.df)+')').join('\n'):'(không NVL nào lệch)')+'\n\nGhi phiếu?';
+  if(!confirm(msg)) return;
+  const note=reason+((kk.note||'').trim()?' — '+kk.note.trim():'');
+  const batch=uid();
+  chg.forEach(x=>state.nvlTx.push({id:uid(),materialId:x.mat,type:x.df>0?'in':'out',qty:Math.abs(x.df),date,note,reason,source:'opening_adjust',kk:true,kkBatch:batch,kkReal:x.real,kkBook:x.bk}));
+  kk={date:'',reason:'',note:'',rows:[{mat:'',real:''}]}; panelToggles.kiemKho=false;
+  saveState(); render();
+  alert('Đã ghi '+chg.length+' dòng điều chỉnh kiểm kho.');
+}
+function kkDelBatch(batch){
+  const n=state.nvlTx.filter(t=>t.kkBatch===batch).length;
+  if(!n||!confirm('Xóa cả phiếu kiểm kho này ('+n+' dòng điều chỉnh)? Tồn kho sẽ trở về như trước phiếu.')) return;
+  state.nvlTx=state.nvlTx.filter(t=>t.kkBatch!==batch); saveState(); render();
+}
+function kkPanelHtml(){
+  const opts=(sel)=>'<option value="">-- Chọn NVL --</option>'+sortedMaterials().map(m=>`<option value="${m.id}" ${sel===m.id?'selected':''}>${esc(m.name)}${m.fullName?' — '+esc(m.fullName):''} (${esc(m.unit)})</option>`).join('');
+  const rows=kk.rows.map((r,i)=>{ const bk=kkBook(r.mat), df=kkDiff(r);
+    return `<tr><td><select style="min-width:220px" onchange="kkSetMat(${i},this.value)">${opts(r.mat)}</select></td>
+      <td class="num" id="kkBook_${i}">${bk==null?'—':fmt(bk)}</td>
+      <td class="num"><input type="text" inputmode="decimal" placeholder="VD: 0" style="width:110px" value="${esc(r.real)}" oninput="kkSetReal(${i},this.value)"></td>
+      <td class="num" id="kkDiff_${i}" style="font-weight:700;color:${df==null||Math.abs(df)<0.0005?'':(df<0?'#B3261E':'#2E6B37')}">${df==null?'—':(df>0?'+':'')+fmt(df)}</td>
+      <td class="num row-actions"><button type="button" class="btn-del" onclick="kkDelRow(${i})" title="Xóa dòng">✕</button></td></tr>`; }).join('');
+  const batches={}; state.nvlTx.filter(t=>t.kkBatch).forEach(t=>{ (batches[t.kkBatch]=batches[t.kkBatch]||[]).push(t); });
+  const hist=Object.values(batches).sort((a,b)=>b[0].date.localeCompare(a[0].date)).slice(0,8).map(g=>`<tr><td>${isoToVN(g[0].date)}</td><td>${esc(g[0].reason||'')}</td><td>${g.map(t=>esc(materialName(t.materialId))+' '+(t.type==='in'?'+':'−')+fmt(t.qty)).join(' · ')}</td><td class="num row-actions"><button class="btn-del" onclick="kkDelBatch('${g[0].kkBatch}')" title="Xóa cả phiếu">🗑</button></td></tr>`).join('');
+  return `<div class="inline-form" style="margin-bottom:16px;display:block">
+    <div class="form-title">📋 Phiếu kiểm kho NVL</div>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:10px">
+      <div class="field"><label>Ngày kiểm kho</label><input type="text" inputmode="numeric" placeholder="dd/mm/yyyy" maxlength="10" style="width:110px" oninput="formatDateInput(this);kkSetDate(this.value)" value="${esc(isoToVN(kk.date)||kk.date)}"></div>
+      <div class="field grow"><label>Lý do kiểm kho <span style="font-weight:400;color:var(--muted)">(bắt buộc)</span></label><input type="text" placeholder="VD: kiểm kho 04/12, cân đếm thực tế lệch so với sổ" oninput="kk.reason=this.value" value="${esc(kk.reason)}"></div>
+      <div class="field grow"><label>Ghi chú</label><input type="text" placeholder="Tuỳ chọn" oninput="kk.note=this.value" value="${esc(kk.note)}"></div>
+    </div>
+    <p class="section-note" style="margin:0 0 8px">Nhập <b>tồn thực đếm</b> cho từng NVL (hết hàng thì nhập 0). App tự tính chênh lệch so với sổ tại ngày kiểm kho và ghi thành bút toán "Điều chỉnh kiểm kho" — không tính vào nhập/xuất. NVL nào để trống thì không đổi.</p>
+    <table class="tbl-nvl"><thead><tr><th>NVL</th><th style="text-align:right">Sổ sách</th><th style="text-align:right">Tồn thực đếm</th><th style="text-align:right">Chênh lệch</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+    <div style="display:flex;gap:10px;margin-top:10px;flex-wrap:wrap"><button type="button" class="btn-ghost" onclick="kkAddRow()">+ Thêm dòng</button><button type="button" class="btn-ghost" onclick="kkFillAll()">☰ Lấy tất cả NVL</button><span class="sp"></span><button type="button" class="btn" onclick="kkSave()">Lưu phiếu kiểm kho</button></div>
+    ${hist?`<p class="subhead" style="margin-top:16px">Phiếu kiểm kho đã ghi (8 phiếu gần nhất)</p><table class="tbl-nvl"><thead><tr><th>Ngày</th><th>Lý do</th><th>Chênh lệch từng NVL</th><th></th></tr></thead><tbody>${hist}</tbody></table>`:''}
+  </div>`;
+}
+
 /* --- Nhập NVL panel --- */
 function supplierName(id){ const s = state.suppliers.find(x=>x.id===id); return s? s.name : ''; }
 function renderNhapNvlPanel(month, monthStart, monthEndExclusive){
@@ -4846,8 +4920,9 @@ function renderNhapNvlPanel(month, monthStart, monthEndExclusive){
     <div class="panel-body">
       ${estimatedNvlBanner()}
       ${state.materials.length ? `
-      ${!editingNvlTx ? `<button type="button" class="btn" style="margin-bottom:14px" onclick="toggleForm('addNhapNvl')">+ Thêm mới phiếu nhập ${panelToggles.addNhapNvl?'▴':'▾'}</button> <button type="button" class="btn" style="margin-bottom:14px" onclick="nvlPhotoToggle()">📷 Nhập từ ảnh phiếu ${nvlPhoto.open?'▴':'▾'}</button>` : ''}
+      ${!editingNvlTx ? `<button type="button" class="btn" style="margin-bottom:14px" onclick="toggleForm('addNhapNvl')">+ Thêm mới phiếu nhập ${panelToggles.addNhapNvl?'▴':'▾'}</button> <button type="button" class="btn" style="margin-bottom:14px" onclick="nvlPhotoToggle()">📷 Nhập từ ảnh phiếu ${nvlPhoto.open?'▴':'▾'}</button> <button type="button" class="btn" style="margin-bottom:14px" onclick="kkToggle('${clampToday(monthStart, monthEndExclusive)}')">📋 Phiếu kiểm kho ${panelToggles.kiemKho?'▴':'▾'}</button>` : ''}
       ${!editingNvlTx ? nvlPhotoPanelHtml() : ''}
+      ${(!editingNvlTx && panelToggles.kiemKho) ? kkPanelHtml() : ''}
       ${(panelToggles.addNhapNvl || editingNvlTx) ? `
       <form class="inline-form" style="margin-bottom:16px" onsubmit="event.preventDefault(); addNhapNvl();">
         <div class="form-title">${editingNvlTx?'✎ Sửa phiếu nhập<span class="editing-badge">Đang sửa</span>':'+ Ghi phiếu nhập kho'}</div>
@@ -5081,7 +5156,7 @@ function nvlLedger(mid){
     if(t.source==='production') return 'Lệnh SX '+sp+(t.reason?' — '+t.reason:'');
     if(t.source==='lot_add') return 'Thêm vào lô '+sp+(t.note?' — '+t.note:'');
     if(t.source==='manual_extra') return 'Phát sinh thêm '+sp+(t.reason?' — '+t.reason:'');
-    if(t.source==='opening_adjust') return 'Điều chỉnh tồn đầu / kiểm kho'+(t.note?' — '+t.note:'');
+    if(t.source==='opening_adjust') return t.kk?'Phiếu kiểm kho':'Điều chỉnh tồn đầu / kiểm kho'+(t.note?' — '+t.note:'');
     return (t.type==='in'?'Phiếu nhập':'Xuất')+(t.note?' — '+t.note:'')+(t.source&&t.source!=='manual'?' ['+t.source+']':''); };
   const txs=state.nvlTx.filter(t=>t.materialId===mid).slice().sort((a,b)=>String(a.date||'').localeCompare(String(b.date||''))||String(a.at||'').localeCompare(String(b.at||'')));
   const pr=txs.filter(t=>t.type==='in'&&Number(t.price)>0).map(t=>Number(t.price)).sort((a,b)=>a-b); const med=pr.length?pr[Math.floor(pr.length/2)]:0;
@@ -5841,7 +5916,7 @@ loadState();
 <script id="sx-sync">
 /* ===== Kho chung SX (noibobaocao4) — đồng bộ điện thoại ===== */
 (function(){
-  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-02-7';
+  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-03-1';
   var PHONE=!!window.__SX_LOADER_KEY, remoteAt=0, busy=false, pushT=null, st='';
   function badge(t,c){ try{ var el=document.getElementById('sxCloud'); if(!el){ var b=document.getElementById('fileDirtyBadge'); if(!b) return; el=document.createElement('span'); el.id='sxCloud'; el.style.cssText='margin-left:8px;font-weight:700;'; b.parentNode.insertBefore(el,b.nextSibling); if(PHONE) b.style.display='none'; } el.textContent=t; el.style.color=c||'#4B7A51'; }catch(e){} }
   function q(a){ return URL_+'?k='+encodeURIComponent(KEY_)+'&a='+a+'&_='+Date.now(); }
