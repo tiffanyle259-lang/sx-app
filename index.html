@@ -1863,7 +1863,7 @@ function autoPanelWrap(){
 const NAV=[
  {id:'home',ten:'🏠 Việc hôm nay',c:'#b9d34a',bg:'#e6efbd',dk:'#3b4a0e',items:[{l:'Việc hôm nay',t:'homnay'}]},
  {id:'g1',ten:'📥 Hằng ngày',c:'#5b9ee6',bg:'#d6e7fb',dk:'#143E73',items:[{l:'Tổng quan bán hàng',t:'banhang',v:'tq'},{l:'Chi tiết bán hàng',t:'banhang',v:'ct'}]},
- {id:'g3',ten:'🏭 Kho & sản xuất',c:'#6cc194',bg:'#d3efdf',dk:'#11523A',items:[{l:'Tổng quan',t:'tonkho'},{l:'Kho NVL',t:'nvl'},{l:'Kho TP',t:'tp'},{l:'Định mức',t:'dinhmuc'},{l:'Lệnh SX',t:'order'},{l:'Nhập NVL',t:'nhapnvl'},{l:'Xuất NVL',t:'xuatnvl'},{l:'Xuất TP',t:'xuattp'}]},
+ {id:'g3',ten:'🏭 Kho & sản xuất',c:'#6cc194',bg:'#d3efdf',dk:'#11523A',items:[{l:'Tổng quan',t:'tonkho'},{l:'Kho NVL',t:'nvl'},{l:'Kho TP',t:'tp'},{l:'Định mức',t:'dinhmuc'},{l:'Lệnh SX',t:'order'},{l:'Xuất TP',t:'xuattp'}]},
  {id:'g4',ten:'📊 Danh mục & báo cáo',c:'#e6a24f',bg:'#fbe3c0',dk:'#6B3F08',items:[{l:'Khách hàng',t:'khachhang'},{l:'Lời lỗ',t:'loilo'},{l:'Doanh thu theo mã',t:'banhang',v:'dt'},{l:'Bảng giá & báo giá',t:'banhang',v:'gia'}]}].filter(g=>g.id!=='g4'); /* 26/11: ẩn nhóm Danh mục & báo cáo theo sếp (không đưa file riêng vào app) */
 const NAV_IC={'Tổng quan bán hàng':'📈','Chi tiết bán hàng':'🧾','Tổng quan':'📊','Kho NVL':'🧪','Kho TP':'📦','Định mức':'📐','Lệnh SX':'⚙️','Nhập NVL':'📥','Xuất NVL':'📤','Xuất TP':'🚚','Khách hàng':'👥','Lời lỗ':'💰','Doanh thu theo mã':'🏷️','Bảng giá & báo giá':'💲','Nhập nhanh (dán dữ liệu)':'📋'};
 let navOpen='home';
@@ -2004,7 +2004,7 @@ async function autoTick(force){
   try{ await autoStatus(); await autoSyncQlbh(force); if(fileDirty&&autoState.app==='granted') await autoSaveFile(); dailyBackup(); updateAutoBadge(); await snapWrite(false); snapBadge(); }catch(e){ console.error(e); }
 }
 /* ===== Xuất số liệu cho nhân viên kỹ thuật (chỉ trên máy tính, vào thư mục sếp chọn; không lên mạng) ===== */
-const APP_VER_SNAP='2026-12-03-1'; let snapLast=0;
+const APP_VER_SNAP='2026-12-03-2'; let snapLast=0;
 async function snapStatus(){ try{ if(!window.showDirectoryPicker) return 'none'; const h=await idbGet('snap'); if(!h) return 'none'; return await h.queryPermission({mode:'readwrite'}); }catch(e){ return 'none'; } }
 async function snapWrite(force){
   try{ const h=await idbGet('snap'); if(!h) return false; if(await h.queryPermission({mode:'readwrite'})!=='granted') return false;
@@ -2065,7 +2065,7 @@ function nvlBuyPanel(){
 }
 
 function buildTabs(){ navSync(); }
-function switchTab(t){ currentTab = t; render(); }
+function switchTab(t){ if(t==='nhapnvl'){ t='nvl'; nvlSub='nhap'; } else if(t==='xuatnvl'){ t='nvl'; nvlSub='xuat'; } currentTab = t; render(); }
 function hbFixDates(){
   /* Ngày trong bảng: bỏ năm (cùng năm đang xem) -> dd/mm giống QLBH */
   document.querySelectorAll('#main td, #main .bh-t td').forEach(td=>{
@@ -2155,7 +2155,7 @@ function render(){ try{ navSync(); }catch(e){ console.error(e); }
   } else if(currentTab === 'xuatnvl'){
     main.innerHTML = renderMonthSelector() + renderXuatNvlPanel(currentMonth, monthStart, monthEndExclusive);
   } else if(currentTab === 'nvl'){
-    main.innerHTML = renderMonthSelector() + renderNvlPanel(currentMonth, monthStart, monthEndExclusive);
+    main.innerHTML = renderMonthSelector() + nvlSubBar() + (nvlSub==='nhap' ? renderNhapNvlPanel(currentMonth, monthStart, monthEndExclusive) : nvlSub==='xuat' ? renderXuatNvlPanel(currentMonth, monthStart, monthEndExclusive) : nvlSub==='kk' ? '<div class="panel"><div class="panel-head head-nvl"><h2><span class="idx">📋</span>Kiểm kho NVL</h2></div><div class="panel-body">'+kkPanelHtml()+'</div></div>' : renderNvlPanel(currentMonth, monthStart, monthEndExclusive));
   } else if(currentTab === 'tp'){
     main.innerHTML = renderMonthSelector() + renderProductPanel(currentMonth, monthStart, monthEndExclusive);
   } else if(currentTab === 'xuattp'){
@@ -4808,8 +4808,12 @@ function nvlPhotoToggle(){ nvlPhoto.open=!nvlPhoto.open; render(); }
 
 /* ===== PHIẾU KIỂM KHO NVL (03/12/2026) — giống QLBH: nhiều dòng, bắt buộc lý do, tự tính chênh lệch ===== */
 let kk={date:'',reason:'',note:'',rows:[{mat:'',real:''}]};
+let nvlSub='ton';
+function nvlSubSet(k){ nvlSub=k; if(k==='kk' && !kk.date){ const d=new Date(); kk.date=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); } render(); }
+function nvlSubBar(){ const it=[['ton','🧪 Tồn kho NVL'],['nhap','📥 Nhập kho'],['kk','📋 Kiểm kho'],['xuat','📤 Xuất kho']];
+  return '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px">'+it.map(x=>'<button type="button" class="'+(nvlSub===x[0]?'btn':'btn-ghost')+'" style="padding:9px 18px;font-weight:700" onclick="nvlSubSet(\''+x[0]+'\')">'+x[1]+'</button>').join('')+'</div>'; }
 function kkToggle(today){ panelToggles.kiemKho=!panelToggles.kiemKho; if(panelToggles.kiemKho && !kk.date) kk.date=today; render(); }
-function kkBook(mid){ const d=vnToIso(kk.date); if(!mid||!d) return null; return openingStock(state.nvlTx,'materialId',mid,dayAfter(d)); }
+function kkBook(mid){ const d=/^\d{4}-\d{2}-\d{2}$/.test(kk.date)?kk.date:vnToIso(kk.date); if(!mid||!d) return null; return openingStock(state.nvlTx,'materialId',mid,dayAfter(d)); }
 function kkDiff(r){ const bk=kkBook(r.mat); const real=parseVNNumber(r.real); if(bk==null||isNaN(real)) return null; return Math.round((real-bk)*1000)/1000; }
 function kkCellsUpdate(i){
   const r=kk.rows[i]; const bk=kkBook(r.mat); const df=kkDiff(r);
@@ -4824,7 +4828,7 @@ function kkAddRow(){ kk.rows.push({mat:'',real:''}); render(); }
 function kkDelRow(i){ if(kk.rows.length>1) kk.rows.splice(i,1); else kk.rows=[{mat:'',real:''}]; render(); }
 function kkFillAll(){ kk.rows=sortedMaterials().map(m=>({mat:m.id,real:''})); render(); }
 function kkSave(){
-  const date=vnToIso(kk.date), reason=(kk.reason||'').trim();
+  const date=/^\d{4}-\d{2}-\d{2}$/.test(kk.date)?kk.date:vnToIso(kk.date), reason=(kk.reason||'').trim();
   if(!date){ alert('Nhập ngày kiểm kho hợp lệ (dd/mm/yyyy).'); return; }
   if(!reason){ alert('Phiếu kiểm kho phải ghi lý do (VD: kiểm kho 04/12, đếm thực tế).'); return; }
   const used={}, items=[];
@@ -4920,9 +4924,8 @@ function renderNhapNvlPanel(month, monthStart, monthEndExclusive){
     <div class="panel-body">
       ${estimatedNvlBanner()}
       ${state.materials.length ? `
-      ${!editingNvlTx ? `<button type="button" class="btn" style="margin-bottom:14px" onclick="toggleForm('addNhapNvl')">+ Thêm mới phiếu nhập ${panelToggles.addNhapNvl?'▴':'▾'}</button> <button type="button" class="btn" style="margin-bottom:14px" onclick="nvlPhotoToggle()">📷 Nhập từ ảnh phiếu ${nvlPhoto.open?'▴':'▾'}</button> <button type="button" class="btn" style="margin-bottom:14px" onclick="kkToggle('${clampToday(monthStart, monthEndExclusive)}')">📋 Phiếu kiểm kho ${panelToggles.kiemKho?'▴':'▾'}</button>` : ''}
+      ${!editingNvlTx ? `<button type="button" class="btn" style="margin-bottom:14px" onclick="toggleForm('addNhapNvl')">+ Thêm mới phiếu nhập ${panelToggles.addNhapNvl?'▴':'▾'}</button> <button type="button" class="btn" style="margin-bottom:14px" onclick="nvlPhotoToggle()">📷 Nhập từ ảnh phiếu ${nvlPhoto.open?'▴':'▾'}</button>` : ''}
       ${!editingNvlTx ? nvlPhotoPanelHtml() : ''}
-      ${(!editingNvlTx && panelToggles.kiemKho) ? kkPanelHtml() : ''}
       ${(panelToggles.addNhapNvl || editingNvlTx) ? `
       <form class="inline-form" style="margin-bottom:16px" onsubmit="event.preventDefault(); addNhapNvl();">
         <div class="form-title">${editingNvlTx?'✎ Sửa phiếu nhập<span class="editing-badge">Đang sửa</span>':'+ Ghi phiếu nhập kho'}</div>
@@ -5916,7 +5919,7 @@ loadState();
 <script id="sx-sync">
 /* ===== Kho chung SX (noibobaocao4) — đồng bộ điện thoại ===== */
 (function(){
-  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-03-1';
+  var URL_='https://script.google.com/macros/s/AKfycbwHGLF2TV2agyWYzBQLFIZrcCn_jJBYe3ZBB7YBFJ36NhB571YumewOXSPsIvmVBF4AIw/exec', KEY_=window.__SX_LOADER_KEY||'', APP_VER='2026-12-03-2';
   var PHONE=!!window.__SX_LOADER_KEY, remoteAt=0, busy=false, pushT=null, st='';
   function badge(t,c){ try{ var el=document.getElementById('sxCloud'); if(!el){ var b=document.getElementById('fileDirtyBadge'); if(!b) return; el=document.createElement('span'); el.id='sxCloud'; el.style.cssText='margin-left:8px;font-weight:700;'; b.parentNode.insertBefore(el,b.nextSibling); if(PHONE) b.style.display='none'; } el.textContent=t; el.style.color=c||'#4B7A51'; }catch(e){} }
   function q(a){ return URL_+'?k='+encodeURIComponent(KEY_)+'&a='+a+'&_='+Date.now(); }
